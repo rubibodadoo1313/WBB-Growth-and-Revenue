@@ -46,24 +46,45 @@ blocks the `fetch` calls that load the data, and you get an empty dashboard.
 ## Re-importing
 
 ```
-python tools/import_sheets.py "../Asset files"
+python tools/import_sheets.py "../dashboards"
 ```
 
-Reads every `Outreach Log` sheet it can find, including inside the `.zip`
-exports, and rewrites `site/data/`. Safe to re-run; it never modifies the source
-workbooks.
+Point it at the folder holding the three Drive exports (Lead Gen, Sales, SMM).
+It expands the `.zip` files, including zips inside zips, recognises each
+workbook by the sheet it contains, and rewrites `site/data/`. Safe to re-run;
+it never modifies the source workbooks.
 
-Current import: **25,897 rows**, Jun–Nov 2026, contractors AB, HFC, KPK and MAP.
+| Sheet found | Who keeps it | Written to |
+|---|---|---|
+| `Lead Sourcing Tracker` | Rey (lead generation) | `leads.json` |
+| `Outreach Log` | Apple and Dansh (sales), one workbook per contractor | `outreach-<code>.json` |
+| `Daily Log` | Noe (social) | `smm.json` |
 
-Only the `Outreach Log` sheet is ever read. The `Links` sheet in some workbooks
+Current import: **26,310 pitches**, **6,733 leads**, **417 social rows**,
+Jun–Nov 2026, contractors AB, HFC, KPK and MAP.
+
+Only those three sheets are ever read. The `Links` sheet in some workbooks
 holds account credentials and personal details — the importer never opens it,
 so none of that can reach the site or this repository.
 
-## Why only the Outreach Log is imported
+## Leads and pitches
 
-Every other sheet in those workbooks (Monthly Overview, Weekly Overview, Weekly
-Breakdown) is formulas over the Outreach Log — the sheets say so themselves.
-Importing the log and recomputing the rest is what makes the numbers agree.
+A Sales row is **one lead pitched under one contractor** (a pitch). Rey's lead
+tracker feeds it: the job-post link on a Sales row matches the link on a lead
+for 92.9% of rows. The importer stores that match as `li` on the pitch, and
+gives each lead its pitch count (`np`), contractor count (`nc`) and best result
+(`bo`). The site therefore counts two ways — pitches (messages sent) and leads
+(each counted once, by its best result) — and says which it is showing.
+
+Most leads are pitched under all four contractors (3.6 pitches per lead), so
+sourcing 1,000 leads is closer to 3,600 messages.
+
+## Why the Outreach Log is recomputed, not copied
+
+The other sheets in the Sales workbooks (Monthly Overview, Weekly Overview,
+Weekly Breakdown) are formulas over the Outreach Log — the sheets say so
+themselves. Importing the log and recomputing the rest is what makes the
+numbers agree.
 
 In AB's November workbook the log holds 838 rows: 662 have a date, 650 have a
 week label. Monthly Overview counted the dated ones, the weekly sheets summed
@@ -83,30 +104,36 @@ week is **derived from the date**, so that class of disagreement cannot happen.
 
 Every repair is reported on the **Data** page. Nothing is silently dropped.
 
-## Model
+## Roles
 
-Three levels, kept separate on purpose:
+- **Rey** — lead generation. Sources jobs and clients into the lead tracker.
+- **Apple, Dansh** — sales. Pitch and follow up the leads under the contractors
+  they look after.
+- **MGP** — leads the team, supervises sales and sometimes pitches herself.
+  Her own pitches are not recorded anywhere yet.
+- **Noe** — brand and social media. Logs Meta insights daily.
 
-- **contractor** — whose outreach it is (AB, HFC, KPK, MAP, and DCA/PNL which
-  are deliberately not tracked here)
-- **manager** — who owns the contractor and maintains the numbers
-  (Apple → MAP, HFC · Rey → AB, KPK · MGP → DCA, PNL)
-- **created_by** — who entered the row, for when one person covers for another
+`OWNERS` in `app.js` maps each sales person to contractors. **That mapping is an
+assumption** (Apple → HFC, MAP as before; Dansh → AB, KPK because Rey no longer
+pitches). Change the codes there when the team confirms it; nothing else moves.
 
 Contractors are a filter, never a page of their own, so DCA and PNL cannot
 render as empty scorecards.
 
-Monthly targets live in `TARGETS` in `app.js`, taken from the TARGET column of
-the Weekly Overview sheets: 400 outreach, 50 responded, 150 warm, 15 calls,
-2 closed, per contractor per month.
+Monthly targets live in `TARGETS` in `app.js`, taken from the old Weekly
+Overview sheets: 400 pitches, 50 responded, 150 warm, 15 calls, 2 closed, per
+contractor per month. They predate the new roles and disagree with the KPI
+document; treat them as placeholders.
 
 ## Not built yet
 
-- Sign-in and per-role visibility (Apple sees MAP + HFC, Rey sees AB + KPK,
-  MGP sees all, plus the admin)
+- Sign-in and per-role visibility, and recording who entered each row
 - Writing to a server — Paste rows currently saves to `localStorage` only, and
   those rows are drawn with a green edge so they are never confused with
   imported data
-- Noe's social module (post log, Meta insights) — different data shape entirely
+- MGP's own outreach and the DCA / PNL logs (no data source yet)
+- Posts published (the social sheet has no column for it)
+- Dated assignments, so history stays correct if a contractor changes hands
+- Updated targets for the new roles
 - EOD report submission and MGP's verification queue
 - Admin: editing targets, people and assignments

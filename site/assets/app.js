@@ -9,19 +9,35 @@
 
 // ---------------------------------------------------------------- reference
 
-// Who owns whom. Contractors are a filter, never a page of their own, so that
-// DCA and PNL cannot render as empty scorecards next to the tracked four.
+// Who does what. Rey sources leads; Apple and Dansh pitch them under the
+// contractors they look after; MGP supervises and pitches occasionally; Noe
+// runs the social channels. Contractors are a filter, never a page of their
+// own, so DCA and PNL cannot render as empty scorecards next to the tracked
+// four.
+//
+// ASSUMED, NOT CONFIRMED: which contractor sits with Apple and which with
+// Dansh. HFC and MAP were Apple's before the roles changed; AB and KPK were
+// Rey's and have been given to Dansh because Rey now only sources leads. Edit
+// the codes here the moment the team says otherwise - nothing else changes.
+var OWNERS = {
+  Apple: { role: 'Sales', codes: ['HFC', 'MAP'] },
+  Dansh: { role: 'Sales', codes: ['AB', 'KPK'] }
+};
+var SALES_CODES = ['AB', 'HFC', 'KPK', 'MAP'];
+
 var CONTRACTORS = {
-  AB:  { name: 'AB',  manager: 'Rey',   tracked: true },
-  KPK: { name: 'KPK', manager: 'Rey',   tracked: true },
+  AB:  { name: 'AB',  manager: 'Dansh', tracked: true },
+  KPK: { name: 'KPK', manager: 'Dansh', tracked: true },
   HFC: { name: 'HFC', manager: 'Apple', tracked: true },
   MAP: { name: 'MAP', manager: 'Apple', tracked: true },
   DCA: { name: 'DCA', manager: 'MGP',   tracked: false },
   PNL: { name: 'PNL', manager: 'MGP',   tracked: false }
 };
 
-// Monthly targets per contractor, taken from the TARGET column of the
-// Weekly Overview sheets. Editable from Admin once that page exists.
+// Monthly targets per contractor, taken from the TARGET column of the old
+// Weekly Overview sheets. They disagree with the KPI document (25 calls and
+// 7 closes a month) and predate the new roles, so treat them as placeholders
+// until the team confirms new ones.
 var TARGETS = { outreach: 400, responded: 50, warm: 150, calls: 15, closed: 2 };
 
 var CCOLOR = { AB: 'var(--orange)', HFC: 'var(--blue)', KPK: 'var(--green)', MAP: 'var(--violet)' };
@@ -54,9 +70,25 @@ var STRAY_LIMIT = 20;
 // ---------------------------------------------------------------- state
 
 var S = {
-  sum: null, quality: null, logs: {}, local: [],
-  c: 'ALL', m: 'ALL', page: 'overview', logLimit: 200
+  sum: null, quality: null, logs: {}, local: [], smm: [], leads: null,
+  c: 'ALL', m: 'ALL', page: 'overview', logLimit: 200, leadLimit: 100
 };
+
+// The contractor picker also holds the two sales people, so a value is either
+// 'ALL', a person ('P:Apple') or a contractor code.
+function codes() {
+  if (S.c === 'ALL') return SALES_CODES;
+  if (S.c.indexOf('P:') === 0) return OWNERS[S.c.slice(2)].codes;
+  return [S.c];
+}
+function scopeLabel() {
+  if (S.c === 'ALL') return 'All four contractors';
+  if (S.c.indexOf('P:') === 0) {
+    var p = S.c.slice(2);
+    return p + ' · ' + OWNERS[p].codes.join(' + ');
+  }
+  return S.c + ' · ' + CONTRACTORS[S.c].manager;
+}
 
 function $(id) { return document.getElementById(id); }
 function esc(s) {
@@ -69,16 +101,16 @@ function pct(a, b) { return b ? (a / b * 100) : 0; }
 function pct1(a, b) { return b ? (a / b * 100).toFixed(1) + '%' : '—'; }
 function monthLabel(m) {
   var p = m.split('-');
-  return MONTH_LABEL[+p[1]] + ' ' + p[0].slice(2);
+  return MONTH_LABEL[+p[1]] + ' ’' + p[0].slice(2);
 }
 
 // ---------------------------------------------------------------- filtering
 
 function facts() {
-  var out = [], f = S.sum.facts, i, r;
+  var out = [], f = S.sum.facts, i, r, set = codes();
   for (i = 0; i < f.length; i++) {
     r = f[i];
-    if (S.c !== 'ALL' && r.c !== S.c) continue;
+    if (set.indexOf(r.c) < 0) continue;
     if (S.m !== 'ALL' && r.m !== S.m) continue;
     out.push(r);
   }
@@ -133,34 +165,49 @@ function strayMonths() {
 
 // ---------------------------------------------------------------- charts
 
-function lineChart(series, labels) {
-  var W = 640, H = 210, padL = 38, padR = 12, padT = 12, padB = 26;
-  var max = 1, i, j;
+// opts: min (axis floor, default 0), round (axis rounding, default 100),
+// dots (default true), tips (hover text per point, defaults to labels).
+// A null value leaves a gap rather than being drawn as zero.
+function lineChart(series, labels, opts) {
+  opts = opts || {};
+  var W = 640, H = 210, padL = 42, padR = 12, padT = 12, padB = 26;
+  var floor = opts.min || 0, round = opts.round || 100, dots = opts.dots !== false;
+  var tips = opts.tips || labels;
+  var max = floor + 1, i, j;
   for (i = 0; i < series.length; i++)
     for (j = 0; j < series[i].values.length; j++)
-      if (series[i].values[j] > max) max = series[i].values[j];
-  max = Math.ceil(max / 100) * 100 || 100;
+      if (series[i].values[j] != null && series[i].values[j] > max) max = series[i].values[j];
+  max = Math.ceil(max / round) * round || round;
+  if (max <= floor) max = floor + round;
 
   var iw = W - padL - padR, ih = H - padT - padB;
   var stepX = labels.length > 1 ? iw / (labels.length - 1) : 0;
   var X = function (k) { return padL + k * stepX; };
-  var Y = function (v) { return padT + ih - (v / max) * ih; };
+  var Y = function (v) { return padT + ih - ((v - floor) / (max - floor)) * ih; };
 
-  var svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Outreach volume by month">';
+  var svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.label || 'Trend chart') + '">';
   for (i = 0; i <= 4; i++) {
     var gy = padT + ih - (ih / 4) * i;
     svg += '<line class="gl" x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '"/>';
-    svg += '<text class="ax" x="' + (padL - 7) + '" y="' + (gy + 3.5) + '" text-anchor="end">' + n0(max / 4 * i) + '</text>';
+    svg += '<text class="ax" x="' + (padL - 7) + '" y="' + (gy + 3.5) + '" text-anchor="end">' + n0(Math.round(floor + (max - floor) / 4 * i)) + '</text>';
   }
   for (i = 0; i < labels.length; i++)
-    svg += '<text class="ax" x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(labels[i]) + '</text>';
+    if (labels[i]) svg += '<text class="ax" x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(labels[i]) + '</text>';
   for (i = 0; i < series.length; i++) {
-    var d = '', s = series[i];
-    for (j = 0; j < s.values.length; j++) d += (j ? 'L' : 'M') + X(j) + ' ' + Y(s.values[j]);
-    svg += '<path class="ln" d="' + d + '" stroke="' + s.color + '"/>';
-    for (j = 0; j < s.values.length; j++)
-      svg += '<circle class="dot" cx="' + X(j) + '" cy="' + Y(s.values[j]) + '" r="3.2" fill="' + s.color + '"><title>' +
-        esc(s.name + ' · ' + labels[j] + ': ' + n0(s.values[j])) + '</title></circle>';
+    var d = '', s = series[i], pen = false;
+    for (j = 0; j < s.values.length; j++) {
+      if (s.values[j] == null) { pen = false; continue; }
+      d += (pen ? 'L' : 'M') + X(j).toFixed(1) + ' ' + Y(s.values[j]).toFixed(1);
+      pen = true;
+    }
+    svg += '<path class="ln" d="' + d + '" stroke="' + s.color + '"' + (s.dash ? ' stroke-dasharray="5 4"' : '') + '/>';
+    if (dots) {
+      for (j = 0; j < s.values.length; j++) {
+        if (s.values[j] == null) continue;
+        svg += '<circle class="dot" cx="' + X(j) + '" cy="' + Y(s.values[j]) + '" r="3.2" fill="' + s.color + '"><title>' +
+          esc(s.name + ' · ' + tips[j] + ': ' + n0(s.values[j])) + '</title></circle>';
+      }
+    }
   }
   svg += '</svg>';
 
@@ -215,31 +262,79 @@ function kpi(label, value, sub, color) {
     '<div class="sub">' + esc(sub || '') + '</div></div>';
 }
 
+// ---------------------------------------------------------------- shared helpers
+
+var LEAD_KEYS = ['n', 'pitched', 'pitches', 'replied', 'warm', 'calls', 'closed'];
+
+function leadFacts(ignoreMonth) {
+  return S.sum.lfacts.filter(function (r) { return ignoreMonth || S.m === 'ALL' || r.m === S.m; });
+}
+
+function leadTotals(rows) {
+  var t = {}, i, j;
+  for (j = 0; j < LEAD_KEYS.length; j++) t[LEAD_KEYS[j]] = 0;
+  for (i = 0; i < rows.length; i++)
+    for (j = 0; j < LEAD_KEYS.length; j++) t[LEAD_KEYS[j]] += rows[i][LEAD_KEYS[j]] || 0;
+  return t;
+}
+
+// Closed clients split by whether the pitch can be traced back to a lead the
+// lead-gen tracker recorded. Referrals and pre-June clients cannot.
+function closedSplit(rows) {
+  var traced = 0, untraced = 0, i;
+  for (i = 0; i < rows.length; i++) {
+    if (rows[i].s !== 'Closed') continue;
+    if (rows[i].t) traced += rows[i].n; else untraced += rows[i].n;
+  }
+  return { traced: traced, untraced: untraced };
+}
+
+function leadDays(raw) {
+  var out = {}, i, d, src = raw ? S.sum.lead_logged : S.sum.lead_daily;
+  for (i = 0; i < src.length; i++) {
+    d = src[i];
+    if (S.m !== 'ALL' && d.d.slice(0, 7) !== S.m) continue;
+    out[d.d] = d.n;
+  }
+  return out;
+}
+
+function line(label, value) {
+  return '<div class="tline"><span>' + esc(label) + '</span><b>' + value + '</b></div>';
+}
+
+function teamCard(name, role, lines, note) {
+  return '<div class="tgcard"><h3>' + esc(name) + '<span class="who">' + esc(role) + '</span></h3>' +
+    lines.map(function (l) { return line(l[0], l[1]); }).join('') +
+    (note ? '<p class="note" style="margin-top:9px">' + note + '</p>' : '') + '</div>';
+}
+
 // ---------------------------------------------------------------- overview
 
 function renderOverview() {
-  var rows = facts(), t = totals(rows);
-  var scope = (S.c === 'ALL' ? 'All four contractors' : S.c + ' · managed by ' + CONTRACTORS[S.c].manager);
+  var rows = facts(), t = totals(rows), lt = leadTotals(leadFacts());
+  var cl = closedSplit(rows);
   var solid = monthsInData();
   var span = S.m === 'ALL'
     ? (solid.length ? monthLabel(solid[0]) + ' – ' + monthLabel(solid[solid.length - 1]) : '—')
     : monthLabel(S.m);
-  $('ovSub').textContent = scope + ' · ' + span + ' · ' + n0(t.outreach) + ' outreach rows';
+  $('ovSub').textContent = scopeLabel() + ' · ' + span + ' · ' + n0(t.outreach) + ' pitches · ' +
+    n0(lt.n) + ' leads sourced (leads are not split by contractor)';
 
+  var perLead = lt.pitched ? (lt.pitches / lt.pitched).toFixed(1) : null;
   $('ovKpis').innerHTML =
-    kpi('Outreach', n0(t.outreach), 'logged touches') +
-    kpi('Responded', n0(t.responded), pct1(t.responded, t.outreach) + ' of outreach', 'var(--blue)') +
-    kpi('Warm leads', n0(t.warm), pct1(t.warm, t.outreach) + ' of outreach', 'var(--violet)') +
+    kpi('Leads sourced', n0(lt.n), 'Rey · ' + pct1(lt.pitched, lt.n) + ' reached sales') +
+    kpi('Pitches', n0(t.outreach), perLead && S.c === 'ALL' ? perLead + ' per lead pitched' : 'lead × contractor', 'var(--slate)') +
+    kpi('Responded', n0(t.responded), pct1(t.responded, t.outreach) + ' of pitches', 'var(--blue)') +
+    kpi('Warm leads', n0(t.warm), pct1(t.warm, t.outreach) + ' of pitches', 'var(--violet)') +
     kpi('Discovery calls', n0(t.calls), pct1(t.calls, t.warm) + ' of warm', 'var(--amber)') +
-    kpi('Closed', n0(t.closed), pct1(t.closed, t.outreach) + ' of outreach', 'var(--green)') +
-    kpi('Lost', n0(t.lost), pct1(t.lost, t.outreach) + ' of outreach', 'var(--red)');
+    kpi('Closed', n0(t.closed), cl.traced + ' from lead gen · ' + cl.untraced + ' not traced', 'var(--green)');
 
   var months = solid.filter(function (m) { return S.m === 'ALL' || m === S.m; });
   var labels = months.map(monthLabel);
-  var codes = S.c === 'ALL' ? ['AB', 'HFC', 'KPK', 'MAP'] : [S.c];
-  var series = codes.map(function (code) {
+  var series = codes().map(function (code) {
     return {
-      name: code, color: CCOLOR[code] || 'var(--orange)',
+      name: code + ' pitches', color: CCOLOR[code] || 'var(--orange)',
       values: months.map(function (m) {
         var n = 0, i;
         for (i = 0; i < S.sum.facts.length; i++) {
@@ -250,16 +345,38 @@ function renderOverview() {
       })
     };
   });
-  $('ovTrend').innerHTML = months.length ? lineChart(series, labels) : '<div class="empty">No data</div>';
+  series.push({
+    name: 'Leads sourced', color: 'var(--ink-2)', dash: true,
+    values: months.map(function (m) {
+      var n = 0;
+      S.sum.lfacts.forEach(function (r) { if (r.m === m) n += r.n; });
+      return n;
+    })
+  });
+  $('ovTrend').innerHTML = months.length ? lineChart(series, labels, { label: 'Pitches and leads by month' }) : '<div class="empty">No data</div>';
   $('ovTrendNote').textContent = months.length + ' months';
 
-  $('ovFunnel').innerHTML = metricRows([
-    { label: 'Outreach', value: t.outreach, color: 'var(--slate)' },
-    { label: 'Responded', value: t.responded, color: 'var(--blue)', note: pct1(t.responded, t.outreach) },
-    { label: 'Warm lead', value: t.warm, color: 'var(--violet)', note: pct1(t.warm, t.outreach) },
-    { label: 'Discovery call', value: t.calls, color: 'var(--orange)', note: pct1(t.calls, t.outreach) },
-    { label: 'Closed', value: t.closed, color: 'var(--green)', note: pct1(t.closed, t.outreach) }
-  ], { max: t.outreach });
+  $('ovFunnel').innerHTML =
+    '<div class="subhead">Pitches <span class="note">every lead × contractor message</span></div>' +
+    metricRows([
+      { label: 'Pitched', value: t.outreach, color: 'var(--slate)' },
+      { label: 'Responded', value: t.responded, color: 'var(--blue)', note: pct1(t.responded, t.outreach) },
+      { label: 'Warm lead', value: t.warm, color: 'var(--violet)', note: pct1(t.warm, t.outreach) },
+      { label: 'Discovery call', value: t.calls, color: 'var(--orange)', note: pct1(t.calls, t.outreach) },
+      { label: 'Closed', value: t.closed, color: 'var(--green)', note: pct1(t.closed, t.outreach) }
+    ], { max: t.outreach }) +
+    '<div class="subhead" style="margin-top:14px">Leads <span class="note">each lead counted once, by its best result</span></div>' +
+    metricRows([
+      { label: 'Sourced', value: lt.n, color: 'var(--slate)' },
+      { label: 'Pitched', value: lt.pitched, color: 'var(--slate)', note: pct1(lt.pitched, lt.n) },
+      { label: 'Responded', value: lt.replied, color: 'var(--blue)', note: pct1(lt.replied, lt.n) },
+      { label: 'Warm lead', value: lt.warm, color: 'var(--violet)', note: pct1(lt.warm, lt.n) },
+      { label: 'Discovery call', value: lt.calls, color: 'var(--orange)', note: pct1(lt.calls, lt.n) },
+      { label: 'Closed', value: lt.closed, color: 'var(--green)', note: pct1(lt.closed, lt.n) }
+    ], { max: lt.n }) +
+    '<p class="note" style="margin-top:10px">Leads are grouped by the month they were sourced, pitches by the month they were sent, so a month filter can make the two columns look unrelated.</p>';
+
+  $('ovTeam').innerHTML = teamCards();
 
   var statusItems = Object.keys(t.byStatus).sort(function (a, b) { return t.byStatus[b] - t.byStatus[a]; })
     .map(function (k) { return { label: k, value: t.byStatus[k], color: SCOLOR[k] || 'var(--slate)' }; });
@@ -269,7 +386,7 @@ function renderOverview() {
   var byMonth = {}, days = {};
   for (var i = 0; i < S.sum.daily.length; i++) {
     var d = S.sum.daily[i];
-    if (S.c !== 'ALL' && d.c !== S.c) continue;
+    if (codes().indexOf(d.c) < 0) continue;
     var m = d.d.slice(0, 7);
     if (S.m !== 'ALL' && m !== S.m) continue;
     if (solid.indexOf(m) < 0) continue;
@@ -288,6 +405,354 @@ function renderOverview() {
     : '<div class="empty">No dated rows in this selection</div>';
 }
 
+function teamCards() {
+  var lt = leadTotals(leadFacts()), ld = leadDays(), dayN = Object.keys(ld).length, leadSum = 0, k;
+  for (k in ld) leadSum += ld[k];
+
+  function personFacts(set) {
+    return S.sum.facts.filter(function (f) {
+      return set.indexOf(f.c) >= 0 && (S.m === 'ALL' || f.m === S.m);
+    });
+  }
+  function salesCard(name) {
+    var o = OWNERS[name], t = totals(personFacts(o.codes)), cl = closedSplit(personFacts(o.codes));
+    return teamCard(name, 'Sales · ' + o.codes.join(' + '), [
+      ['Pitches', n0(t.outreach)],
+      ['Reply rate', pct1(t.responded, t.outreach)],
+      ['Discovery calls', n0(t.calls)],
+      ['Closed', n0(t.closed) + (t.closed ? ' <span class="note">(' + cl.traced + ' from lead gen)</span>' : '')]
+    ]);
+  }
+
+  var all = totals(personFacts(SALES_CODES));
+  var sm = socialSummary();
+  var noeLines = sm.platforms.map(function (p) {
+    return [p.name + ' followers', p.latest == null ? '—' : n0(p.latest) +
+      (p.change ? ' <span class="note">(' + (p.change > 0 ? '+' : '') + p.change + ')</span>' : '')];
+  });
+  noeLines.push(['Reach logged', n0(sm.reach)]);
+
+  return teamCard('Rey', 'Lead generation', [
+      ['Leads sourced', n0(lt.n)],
+      ['Per active day', dayN ? n0(Math.round(leadSum / dayN)) : '—'],
+      ['Reached sales', pct1(lt.pitched, lt.n)],
+      ['Produced a reply', pct1(lt.replied, lt.pitched) + ' <span class="note">of pitched</span>']
+    ]) +
+    salesCard('Apple') + salesCard('Dansh') +
+    teamCard('MGP', 'Leader · supervises sales', [
+      ['Team pitches', n0(all.outreach)],
+      ['Team replies', pct1(all.responded, all.outreach)],
+      ['Team closes', n0(all.closed)],
+      ['Her own pitches', '<span class="note">not tracked</span>']
+    ], 'No sheet records the pitches MGP sends herself, and the DCA and PNL logs were not in the export. This card fills in once either exists.') +
+    teamCard('Noe', 'Brand & social media', noeLines, sm.note);
+}
+
+// ---------------------------------------------------------------- lead gen
+
+function renderLeadGen() {
+  var rows = leadFacts(), t = leadTotals(rows), ld = leadDays();
+  var dayKeys = Object.keys(ld), dayN = dayKeys.length, sum = 0, i;
+  for (i = 0; i < dayKeys.length; i++) sum += ld[dayKeys[i]];
+  var span = S.m === 'ALL' ? 'All months' : monthLabel(S.m);
+  $('lgSub').textContent = span + ' · ' + n0(t.n) + ' leads sourced by Rey · ' +
+    'sourced ' + S.sum.meta.leads_first + ' to ' + S.sum.meta.leads_last;
+
+  $('lgKpis').innerHTML =
+    kpi('Leads sourced', n0(t.n), n0(dayN) + ' active days') +
+    kpi('Per active day', dayN ? n0(Math.round(sum / dayN)) : '—', 'dated leads only', 'var(--slate)') +
+    kpi('Reached sales', pct1(t.pitched, t.n), n0(t.pitched) + ' pitched at least once', 'var(--blue)') +
+    kpi('Produced a reply', pct1(t.replied, t.pitched), n0(t.replied) + ' of ' + n0(t.pitched) + ' pitched', 'var(--violet)') +
+    kpi('Warm or better', n0(t.warm), pct1(t.warm, t.pitched) + ' of pitched', 'var(--amber)') +
+    kpi('Closed from leads', n0(t.closed), pct1(t.closed, t.pitched) + ' of pitched', 'var(--green)');
+
+  // Leads per month, with the per-day rate beside it.
+  var perMonth = {}, daysIn = {};
+  S.sum.lfacts.forEach(function (r) { perMonth[r.m] = (perMonth[r.m] || 0) + r.n; });
+  S.sum.lead_daily.forEach(function (d) { var m = d.d.slice(0, 7); daysIn[m] = (daysIn[m] || 0) + 1; });
+  $('lgMonths').innerHTML = metricRows(Object.keys(perMonth).sort().map(function (m) {
+    return {
+      label: monthLabel(m), value: perMonth[m], color: m === S.m ? 'var(--orange)' : 'var(--slate)',
+      note: daysIn[m] ? '≈ ' + Math.round(perMonth[m] / daysIn[m]) + '/day' : ''
+    };
+  }));
+
+  // How big is a day? If most days land on the same total, it is a quota
+  // being filled, not a count of what was found.
+  var logged = leadDays(true), size = {}, total = 0;
+  Object.keys(logged).forEach(function (d) { size[logged[d]] = (size[logged[d]] || 0) + 1; total++; });
+  var top = Object.keys(size).sort(function (a, b) { return size[b] - size[a]; }).slice(0, 6);
+  var topShare = top.slice(0, 2).reduce(function (a, k) { return a + size[k]; }, 0);
+  $('lgCadence').innerHTML = top.length
+    ? metricRows(top.map(function (k) { return { label: k + ' rows', value: size[k], note: 'days', color: 'var(--orange)' }; })) +
+      '<p class="note" style="margin-top:12px">' + (top.length > 1 && topShare / total > 0.5
+        ? 'On <b>' + pct1(topShare, total) + '</b> of active days the total is exactly ' + top[0] + (top[1] ? ' or ' + top[1] : '') +
+          '. That looks like a daily quota being met rather than a count of what was found. Worth confirming whether it is a target or a cap — if it is a cap, volume tells us nothing about effort. Counted as rows typed, before duplicate links were removed.'
+        : 'Daily totals vary, which is what a count of leads actually found would look like. Counted as rows typed, before duplicate links were removed.') + '</p>'
+    : '<div class="empty">No dated leads in this selection</div>';
+
+  // Where do good leads come from?
+  var plats = {};
+  rows.forEach(function (r) {
+    var e = plats[r.p] = plats[r.p] || { n: 0, pitched: 0, replied: 0, warm: 0, calls: 0, closed: 0 };
+    ['n', 'pitched', 'replied', 'warm', 'calls', 'closed'].forEach(function (k) { e[k] += r[k] || 0; });
+  });
+  var names = Object.keys(plats).sort(function (a, b) { return plats[b].n - plats[a].n; });
+  var html = '<thead><tr><th>Lead platform</th><th class="num">Leads</th><th class="num">Pitched</th>' +
+    '<th class="num">Replied</th><th class="num">Reply rate</th><th class="num">Warm</th><th class="num">Calls</th>' +
+    '<th class="num">Closed</th></tr></thead><tbody>';
+  var best = null, closer = null, totalClosed = 0, silent = [];
+  names.forEach(function (nm) {
+    var e = plats[nm], rr = pct(e.replied, e.pitched);
+    totalClosed += e.closed;
+    if (e.pitched >= 200 && (!best || rr > best.rr)) best = { name: nm, rr: rr, closed: e.closed };
+    if (!closer || e.closed > closer.closed) closer = { name: nm, rr: rr, closed: e.closed };
+    if (e.pitched >= 100 && e.replied === 0) silent.push(nm + ' (' + n0(e.pitched) + ' pitched)');
+    html += '<tr><td class="tight"><b>' + esc(nm) + '</b></td><td class="num">' + n0(e.n) + '</td>' +
+      '<td class="num">' + n0(e.pitched) + '</td><td class="num">' + n0(e.replied) + '</td>' +
+      '<td class="num ' + (rr >= 8 ? 'ok' : rr >= 3 ? 'warn' : '') + '">' + rr.toFixed(1) + '%</td>' +
+      '<td class="num">' + n0(e.warm) + '</td><td class="num">' + n0(e.calls) + '</td>' +
+      '<td class="num">' + n0(e.closed) + '</td></tr>';
+  });
+  $('lgPlat').innerHTML = names.length ? html + '</tbody>' : '<tbody><tr><td class="empty">No leads in this selection</td></tr></tbody>';
+  var note = '';
+  if (best) note += 'Best reply rate at meaningful volume: <b>' + esc(best.name) + '</b> at ' + best.rr.toFixed(1) + '%. ';
+  if (closer && closer.closed > 0 && totalClosed) {
+    note += '<b>' + esc(closer.name) + '</b> produced <b>' + n0(closer.closed) + '</b> of the ' + n0(totalClosed) +
+      ' closed leads at a ' + closer.rr.toFixed(1) + '% reply rate' +
+      (best && best.name !== closer.name ? ', where ' + esc(best.name) + ' closed ' + n0(best.closed) : '') +
+      '. Replies are not the goal — read the Closed column first. ';
+  }
+  if (silent.length) note += 'No replies at all from: <b>' + esc(silent.join(', ')) + '</b> — sourcing there is effort with no return so far.';
+  $('lgPlatNote').innerHTML = note;
+
+  // Each lead goes to how many contractors?
+  var fan = S.sum.lead_fan, fanTotal = 0, fanItems = [];
+  Object.keys(fan).forEach(function (k) { fanTotal += fan[k]; });
+  Object.keys(fan).sort(function (a, b) { return b - a; }).forEach(function (k) {
+    fanItems.push({
+      label: k === '0' ? 'Never pitched' : k + (k === '1' ? ' contractor' : ' contractors'),
+      value: fan[k], color: k === '0' ? 'var(--red)' : 'var(--blue)', note: pct1(fan[k], fanTotal)
+    });
+  });
+  $('lgFan').innerHTML = metricRows(fanItems) +
+    '<p class="note" style="margin-top:12px">Averaging <b>' + (t.pitched ? (t.pitches / t.pitched).toFixed(1) : '—') +
+    '</b> pitches per lead pitched. Most leads go to all four contractors, so one lead sourced is roughly four messages sent. Whether that is deliberate — and who decides which contractors get which lead — is still to be confirmed.</p>';
+
+  // Completeness of the tracker itself.
+  var q = S.quality.leads, n = q.imported || 1;
+  $('lgQuality').innerHTML = metricRows([
+    { label: 'Job link', value: Math.round(pct(q.with_link, n)), color: 'var(--green)', note: '%' },
+    { label: 'Company', value: Math.round(pct(q.with_company, n)), color: 'var(--blue)', note: '%' },
+    { label: 'Compensation', value: Math.round(pct(q.with_compensation, n)), color: 'var(--blue)', note: '%' },
+    { label: 'Email', value: Math.round(pct(q.with_email, n)), color: 'var(--amber)', note: '%' }
+  ], { max: 100 }) +
+    '<p class="note" style="margin-top:12px">' + n0(q.duplicates_removed) + ' duplicate job links were collapsed to one lead on import, ' +
+    n0(q.undated) + ' leads had no date and were placed on the first of their month, and <b>' + n0(q.never_pitched) +
+    '</b> leads have never been pitched. The job link is what ties a lead to the Sales logs, which is why it matters most.</p>';
+
+  renderLeadTable();
+}
+
+function loadLeads(then) {
+  if (S.leads) { then(); return; }
+  fetch('data/leads.json')
+    .then(function (r) { return r.json(); })
+    .then(function (rows) { S.leads = rows; })
+    .catch(function () { S.leads = []; })
+    .then(then);
+}
+
+function renderLeadTable() {
+  if (!S.leads) {
+    $('lgTable').innerHTML = '<tbody><tr><td class="loadnote">Loading leads…</td></tr></tbody>';
+    loadLeads(function () { if (S.page === 'leadgen') renderLeadTable(); });
+    return;
+  }
+  var view = $('lgView').value, q = ($('lgQ').value || '').toLowerCase().trim();
+  var rows = S.leads.filter(function (l) {
+    if (S.m !== 'ALL' && l.d.slice(0, 7) !== S.m) return false;
+    if (view === 'unpitched' && l.np) return false;
+    if (view === 'replied' && ['Replied', 'Warm Lead', 'Scheduled DC', 'Closed'].indexOf(l.bo) < 0) return false;
+    if (view === 'closed' && l.bo !== 'Closed') return false;
+    if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '')).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }).reverse();
+  $('lgCount').textContent = n0(rows.length) + ' leads';
+  var shown = rows.slice(0, S.leadLimit);
+  var html = '<thead><tr><th>Sourced</th><th>Company</th><th>Role</th><th>Platform</th><th>Compensation</th>' +
+    '<th class="num">Pitched under</th><th>Best result</th></tr></thead><tbody>';
+  shown.forEach(function (l) {
+    html += '<tr><td class="tight">' + esc(l.d) + (l.inf ? '<span class="sub">inferred</span>' : '') + '</td>' +
+      '<td>' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
+      '<td>' + (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener"><span class="trunc">' + esc(l.r || 'link') + '</span></a>'
+        : '<span class="trunc">' + esc(l.r || '—') + '</span>') + '</td>' +
+      '<td class="tight">' + esc(l.p || '—') + '</td>' +
+      '<td class="tight">' + (l.cp ? esc(l.cp.slice(0, 28)) : '<span class="note">—</span>') + '</td>' +
+      '<td class="num">' + (l.np ? l.nc + (l.nc === 1 ? ' contractor' : ' contractors') : '<span class="bad">never</span>') + '</td>' +
+      '<td class="tight">' + (l.bo ? '<span class="chip" style="color:' + (SCOLOR[l.bo] || 'var(--muted)') + '"><i></i>' + esc(l.bo) + '</span>' : '<span class="note">—</span>') + '</td></tr>';
+  });
+  $('lgTable').innerHTML = shown.length ? html + '</tbody>' : '<tbody><tr><td class="empty">No leads match</td></tr></tbody>';
+  $('lgMore').style.display = rows.length > S.leadLimit ? '' : 'none';
+  $('lgMore').textContent = 'Show more (' + n0(rows.length - S.leadLimit) + ' hidden)';
+}
+
+// ---------------------------------------------------------------- social
+
+var PLATFORM_COLOR = { Facebook: 'var(--blue)', Instagram: 'var(--violet)', LinkedIn: 'var(--orange)' };
+var SOCIAL_PLATFORMS = ['Facebook', 'Instagram', 'LinkedIn'];
+
+function median(list) {
+  var a = list.slice().sort(function (x, y) { return x - y; }), m = a.length >> 1;
+  return a.length ? (a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2) : null;
+}
+
+// A follower count that sits far from its neighbours on both sides is a typo
+// (LinkedIn "1,284" for a page with 137 followers), not growth. Flag it so the
+// chart can leave it out instead of letting one cell flatten six months.
+function markSuspect(rows) {
+  SOCIAL_PLATFORMS.forEach(function (p) {
+    var mine = rows.filter(function (r) { return r.p === p && r.f != null; });
+    mine.forEach(function (r, i) {
+      var near = [], j;
+      for (j = Math.max(0, i - 5); j <= Math.min(mine.length - 1, i + 5); j++)
+        if (j !== i) near.push(mine[j].f);
+      var med = median(near);
+      if (med && Math.abs(r.f - med) / med > 0.25) r.bad = 1;
+    });
+  });
+}
+
+function smmScope() {
+  return S.smm.filter(function (r) { return S.m === 'ALL' || r.d.slice(0, 7) === S.m; });
+}
+
+function sumField(rows, key) {
+  var t = 0, i;
+  for (i = 0; i < rows.length; i++) t += rows[i][key] || 0;
+  return t;
+}
+
+// A column that is blank on every logged day is "not recorded", not zero.
+function sumOrDash(rows, key) {
+  for (var i = 0; i < rows.length; i++) if (rows[i][key] != null) return n0(sumField(rows, key));
+  return '<span class="note">—</span>';
+}
+
+function engagement(r) { return (r.lk || 0) + (r.cm || 0) + (r.sh || 0) + (r.sv || 0); }
+
+function lastGood(rows) {
+  for (var i = rows.length - 1; i >= 0; i--) if (rows[i].f != null && !rows[i].bad) return rows[i];
+  return null;
+}
+
+function socialSummary() {
+  var scope = smmScope(), reach = sumField(scope, 'rc');
+  var platforms = SOCIAL_PLATFORMS.map(function (p) {
+    var inScope = scope.filter(function (r) { return r.p === p; });
+    var all = S.smm.filter(function (r) { return r.p === p; });
+    var end = lastGood(inScope);
+    var latest = end ? end.f : null, change = null;
+    if (end) {
+      var before = lastGood(all.filter(function (r) { return r.d < inScope[0].d; }));
+      var start = before || all.filter(function (r) { return r.f != null && !r.bad; })[0];
+      if (start && start.d !== end.d) change = end.f - start.f;
+    }
+    return { name: p, latest: latest, change: change };
+  });
+  var lastDay = S.smm.length ? S.smm[S.smm.length - 1].d : null;
+  return {
+    platforms: platforms, reach: reach,
+    note: S.smm.length ? 'From the Daily Log, logged through ' + lastDay + '. Counts are as logged — see Social for what looks wrong.' : ''
+  };
+}
+
+function renderSocial() {
+  var scope = smmScope(), sm = socialSummary();
+  var span = S.m === 'ALL' ? 'All months' : monthLabel(S.m);
+  var first = S.smm.length ? S.smm[0].d : '—', last = S.smm.length ? S.smm[S.smm.length - 1].d : '—';
+  $('smSub').textContent = span + ' · Noe · Daily Log, ' + first + ' to ' + last;
+
+  var kpis = sm.platforms.map(function (p) {
+    return kpi(p.name + ' followers', p.latest == null ? '—' : n0(p.latest),
+      p.change == null ? 'no change measurable' : (p.change > 0 ? '+' : '') + p.change + ' in period', PLATFORM_COLOR[p.name]);
+  });
+  kpis.push(kpi('Reach', n0(sm.reach), 'as logged · see notes', 'var(--green)'));
+  kpis.push(kpi('Engagements', n0(scope.reduce(function (a, r) { return a + engagement(r); }, 0)), 'likes + comments + shares + saves', 'var(--amber)'));
+  kpis.push(kpi('Profile visits', n0(sumField(scope, 'pv')), 'all platforms', 'var(--slate)'));
+  $('smKpis').innerHTML = kpis.join('');
+
+  // Follower trend: one small chart per platform, because Facebook is ~1,300
+  // and Instagram ~200 and a shared axis would flatten the smaller two.
+  var html = '', suspects = [];
+  SOCIAL_PLATFORMS.forEach(function (p) {
+    var mine = S.smm.filter(function (r) { return r.p === p && (S.m === 'ALL' || r.d.slice(0, 7) === S.m); });
+    var good = mine.filter(function (r) { return r.f != null && !r.bad; });
+    mine.forEach(function (r) { if (r.bad) suspects.push(p + ' ' + r.d + ': ' + n0(r.f)); });
+    if (!good.length) { html += '<div class="card"><h2>' + p + '</h2><div class="empty">No follower counts</div></div>'; return; }
+    var lo = Math.min.apply(null, good.map(function (r) { return r.f; }));
+    var hi = Math.max.apply(null, good.map(function (r) { return r.f; }));
+    var step = Math.max(2, Math.ceil((hi - lo) / 4 / 2) * 2);
+    var floor = Math.max(0, Math.floor((lo - step / 2) / step) * step);
+    var labels = good.map(function (r, i) {
+      return (i === 0 || r.d.slice(0, 7) !== good[i - 1].d.slice(0, 7)) ? MONTH_LABEL[+r.d.slice(5, 7)] : '';
+    });
+    var tips = good.map(function (r) { return r.d; });
+    html += '<div class="card"><h2>' + p + ' followers <span class="n">' + n0(good[0].f) + ' → ' + n0(good[good.length - 1].f) + '</span></h2>' +
+      lineChart([{ name: p, color: PLATFORM_COLOR[p], values: good.map(function (r) { return r.f; }) }], labels,
+        { min: floor, round: step, dots: good.length < 40, tips: tips, label: p + ' followers' }) + '</div>';
+  });
+  $('smTrend').innerHTML = html;
+  $('smSuspect').innerHTML = suspects.length
+    ? 'Left off the charts because they sit far from the days either side, which looks like a typing error: <b>' + esc(suspects.join(' · ')) + '</b>.'
+    : 'Every follower count sits within a normal range of its neighbours.';
+
+  // Month by platform table.
+  var months = {};
+  S.smm.forEach(function (r) { months[r.d.slice(0, 7)] = 1; });
+  var th = '<thead><tr><th>Month</th><th>Platform</th><th class="num">Followers end</th><th class="num">Net change</th>' +
+    '<th class="num">Reach</th><th class="num">Impressions</th><th class="num">Engagements</th><th class="num">Profile visits</th>' +
+    '<th class="num">Link clicks</th><th class="num">Days logged</th></tr></thead><tbody>';
+  var any = false, prevEnd = {};
+  Object.keys(months).sort().forEach(function (m) {
+    SOCIAL_PLATFORMS.forEach(function (p) {
+      var rows = S.smm.filter(function (r) { return r.p === p && r.d.slice(0, 7) === m; });
+      if (!rows.length) return;
+      var end = lastGood(rows), change = end && prevEnd[p] != null ? end.f - prevEnd[p] : null;
+      if (end) prevEnd[p] = end.f;
+      if (S.m !== 'ALL' && m !== S.m) return;
+      any = true;
+      th += '<tr><td class="tight">' + monthLabel(m) + '</td><td class="tight"><b>' + p + '</b></td>' +
+        '<td class="num">' + (end ? n0(end.f) : '—') + '</td>' +
+        '<td class="num ' + (change > 0 ? 'ok' : change < 0 ? 'bad' : '') + '">' + (change == null ? '—' : (change > 0 ? '+' : '') + change) + '</td>' +
+        '<td class="num">' + sumOrDash(rows, 'rc') + '</td><td class="num">' + sumOrDash(rows, 'im') + '</td>' +
+        '<td class="num">' + n0(rows.reduce(function (a, r) { return a + engagement(r); }, 0)) + '</td>' +
+        '<td class="num">' + sumOrDash(rows, 'pv') + '</td><td class="num">' + sumOrDash(rows, 'lc') + '</td>' +
+        '<td class="num">' + rows.length + '</td></tr>';
+    });
+  });
+  $('smTable').innerHTML = any ? th + '</tbody>' : '<tbody><tr><td class="empty">No social data for this month</td></tr></tbody>';
+
+  // What can and cannot be trusted.
+  var q = S.quality.social, total = S.smm.length || 1;
+  var fb = S.smm.filter(function (r) { return r.p === 'Facebook'; });
+  var fbBlank = fb.filter(function (r) { return r.rc == null; }).length;
+  var logged = S.smm.reduce(function (a, r) { return a + (r.nf || 0); }, 0);
+  var netChange = SOCIAL_PLATFORMS.reduce(function (a, p) {
+    var rows = S.smm.filter(function (r) { return r.p === p && r.f != null && !r.bad; });
+    return a + (rows.length ? rows[rows.length - 1].f - rows[0].f : 0);
+  }, 0);
+  $('smTrust').innerHTML =
+    '<p><b>Reach is blank on ' + pct1(q.blank_reach, total) + ' of days</b> overall (Facebook ' + pct1(fbBlank, fb.length) +
+    '). Totals above therefore undercount, and a month with fewer logged days looks worse than it was.</p>' +
+    '<p><b>Growth is derived from the follower count itself.</b> The “New followers” column adds up to ' + n0(logged) +
+    ' over the period against a net change in the counts of ' + (netChange > 0 ? '+' : '') + n0(netChange) +
+    ', which is plausible if some people unfollowed, so it is shown for reference only.</p>' +
+    '<p>Column names changed mid-year (<i>Impressions</i> became <i>Impressions / Interactions</i>, <i>Likes</i> became <i>Likes / Reactions</i>), so numbers from before and after May are not strictly comparable.</p>' +
+    '<p>' + n0(q.placeholder_rows_skipped) + ' pre-filled rows with a date but no platform were skipped. The sheet has no column for <b>posts published</b>, so a posts-per-week target cannot be measured at all until one is added.</p>' +
+    '<p>The old <b>Monthly Overview</b> tab reports <b>Followers (End)</b> of 27,010 for Facebook, 4,103 for Instagram and 3,536 for LinkedIn in the August workbook. Those are the daily counts <b>added together</b> (about 21 days × 1,290), not the last day’s count, and the tab is labelled July while sitting in the August file. The Daily Log is treated as the source of truth here.</p>';
+}
+
 // ---------------------------------------------------------------- performance
 
 function renderPerformance() {
@@ -296,19 +761,19 @@ function renderPerformance() {
   if (!month) { $('perfTargets').innerHTML = '<div class="empty">No data</div>'; return; }
   $('perfMonthNote').textContent = monthLabel(month) + (S.m === 'ALL' ? ' (latest)' : '');
 
-  var codes = (S.c === 'ALL' ? ['AB', 'HFC', 'KPK', 'MAP'] : [S.c]);
+  var codeList = codes();
   var html = '<div class="tgrid">', i;
   var agg = { outreach: 0, responded: 0, warm: 0, calls: 0, closed: 0 };
 
-  for (i = 0; i < codes.length; i++) {
-    var code = codes[i];
+  for (i = 0; i < codeList.length; i++) {
+    var code = codeList[i];
     var rows = S.sum.facts.filter(function (f) { return f.m === month && f.c === code; });
     var t = totals(rows);
     agg.outreach += t.outreach; agg.responded += t.responded; agg.warm += t.warm;
     agg.calls += t.calls; agg.closed += t.closed;
 
     var lines = [
-      ['Outreach', t.outreach, TARGETS.outreach],
+      ['Pitches', t.outreach, TARGETS.outreach],
       ['Responded', t.responded, TARGETS.responded],
       ['Warm leads', t.warm, TARGETS.warm],
       ['Discovery calls', t.calls, TARGETS.calls],
@@ -326,9 +791,9 @@ function renderPerformance() {
   }
   $('perfTargets').innerHTML = html + '</div>';
 
-  var tgt = codes.length;
+  var tgt = codeList.length;
   $('perfKpis').innerHTML =
-    kpi('Outreach', n0(agg.outreach), 'target ' + n0(TARGETS.outreach * tgt)) +
+    kpi('Pitches', n0(agg.outreach), 'target ' + n0(TARGETS.outreach * tgt)) +
     kpi('Responded', n0(agg.responded), 'target ' + n0(TARGETS.responded * tgt), 'var(--blue)') +
     kpi('Discovery calls', n0(agg.calls), 'target ' + n0(TARGETS.calls * tgt), 'var(--amber)') +
     kpi('Closed', n0(agg.closed), 'target ' + n0(TARGETS.closed * tgt), 'var(--green)');
@@ -338,7 +803,7 @@ function renderPerformance() {
   for (var k = 0; k < S.sum.weekly.length; k++) {
     var w = S.sum.weekly[k];
     if (w.m !== month) continue;
-    if (S.c !== 'ALL' && w.c !== S.c) continue;
+    if (codeList.indexOf(w.c) < 0) continue;
     (weeks[w.w] = weeks[w.w] || {})[w.c] = w.n;
     codesSeen[w.c] = 1;
   }
@@ -375,7 +840,7 @@ function renderAnalytics() {
     if (r.s === 'Closed') e.closed += r.n;
   }
   var names = Object.keys(plats).sort(function (a, b) { return plats[b].outreach - plats[a].outreach; });
-  var html = '<thead><tr><th>Platform</th><th class="num">Outreach</th><th class="num">Responded</th>' +
+  var html = '<thead><tr><th>Platform</th><th class="num">Pitches</th><th class="num">Responded</th>' +
     '<th class="num">Reply rate</th><th class="num">Warm</th><th class="num">Calls</th>' +
     '<th class="num">Closed</th><th class="num">Close rate</th></tr></thead><tbody>';
   var best = null, closer = null, totalClosed = 0;
@@ -455,8 +920,7 @@ function renderAnalytics() {
 // ---------------------------------------------------------------- log
 
 function loadLogs(then) {
-  var need = (S.c === 'ALL' ? ['AB', 'HFC', 'KPK', 'MAP'] : [S.c])
-    .filter(function (c) { return !S.logs[c]; });
+  var need = codes().filter(function (c) { return !S.logs[c]; });
   if (!need.length) { then(); return; }
   var left = need.length;
   need.forEach(function (code) {
@@ -469,10 +933,10 @@ function loadLogs(then) {
 }
 
 function currentRows() {
-  var codes = (S.c === 'ALL' ? ['AB', 'HFC', 'KPK', 'MAP'] : [S.c]);
+  var set = codes();
   var out = [], i, j;
-  for (i = 0; i < codes.length; i++) {
-    var rows = S.logs[codes[i]] || [];
+  for (i = 0; i < set.length; i++) {
+    var rows = S.logs[set[i]] || [];
     for (j = 0; j < rows.length; j++) {
       if (S.m !== 'ALL' && rows[j].d.slice(0, 7) !== S.m) continue;
       out.push(rows[j]);
@@ -480,7 +944,7 @@ function currentRows() {
   }
   for (i = 0; i < S.local.length; i++) {
     var lr = S.local[i];
-    if (S.c !== 'ALL' && lr.c !== S.c) continue;
+    if (set.indexOf(lr.c) < 0) continue;
     if (S.m !== 'ALL' && lr.d.slice(0, 7) !== S.m) continue;
     out.push(lr);
   }
@@ -503,7 +967,7 @@ function filteredRows() {
 }
 
 function renderLog() {
-  if (!S.logs[S.c === 'ALL' ? 'AB' : S.c]) {
+  if (!S.logs[codes()[0]]) {
     $('logTable').innerHTML = '<tbody><tr><td class="loadnote">Loading the outreach log…</td></tr></tbody>';
     loadLogs(function () { fillLogFilters(); renderLog(); });
     return;
@@ -512,7 +976,7 @@ function renderLog() {
   $('logCount').textContent = n0(rows.length) + ' rows';
   var shown = rows.slice(0, S.logLimit);
   var html = '<thead><tr><th>Date</th><th>Contractor</th><th>Company</th><th>Role</th>' +
-    '<th>Platform</th><th>Status</th><th>Contact</th></tr></thead><tbody>';
+    '<th>Platform</th><th>Status</th><th>Lead</th><th>Contact</th></tr></thead><tbody>';
   for (var i = 0; i < shown.length; i++) {
     var r = shown[i];
     html += '<tr' + (r.loc ? ' class="local"' : '') + '>' +
@@ -523,6 +987,7 @@ function renderLog() {
         : '<span class="trunc">' + esc(r.r || '—') + '</span>') + '</td>' +
       '<td class="tight">' + esc(r.p || '—') + '</td>' +
       '<td class="tight"><span class="chip" style="color:' + (SCOLOR[r.s] || 'var(--muted)') + '"><i></i>' + esc(r.s || 'Unspecified') + '</span></td>' +
+      '<td class="tight">' + (r.loc ? '<span class="note">added here</span>' : r.li != null ? '<span class="chip">from lead gen</span>' : '<span class="note">untraced</span>') + '</td>' +
       '<td>' + (r.e ? esc(r.e) : '<span class="note">—</span>') + '</td></tr>';
   }
   $('logTable').innerHTML = shown.length ? html + '</tbody>'
@@ -555,7 +1020,7 @@ function daysSince(iso) {
 }
 
 function renderPipeline() {
-  if (!S.logs[S.c === 'ALL' ? 'AB' : S.c]) {
+  if (!S.logs[codes()[0]]) {
     $('pipeTable').innerHTML = '<tbody><tr><td class="loadnote">Loading…</td></tr></tbody>';
     loadLogs(function () { renderPipeline(); });
     return;
@@ -618,15 +1083,23 @@ function renderPipeline() {
 // ---------------------------------------------------------------- data page
 
 function renderData() {
-  var q = S.quality, m = S.sum.meta;
+  var q = S.quality, m = S.sum.meta, lk = q.link;
   $('qKpis').innerHTML =
-    kpi('Rows imported', n0(q.rows_imported), 'across ' + m.workbooks + ' workbooks') +
-    kpi('Duplicates removed', n0(q.duplicates_removed), 'same prospect, same day', 'var(--amber)') +
-    kpi('Inferred dates', n0(q.rows_with_inferred_date), 'stamped to their month', 'var(--blue)') +
+    kpi('Pitches imported', n0(q.rows_imported), 'across ' + m.workbooks + ' workbooks') +
+    kpi('Leads imported', n0(q.leads.imported), n0(q.leads.duplicates_removed) + ' duplicate links collapsed', 'var(--slate)') +
+    kpi('Pitches traced to a lead', pct1(lk.pitches_traced_to_a_lead, lk.pitches_total), n0(lk.pitches_traced_to_a_lead) + ' of ' + n0(lk.pitches_total), 'var(--blue)') +
+    kpi('Closed traced to a lead', lk.closed_traced + ' of ' + lk.closed_total, 'the rest are referrals or untraced', 'var(--green)') +
+    kpi('Inferred dates', n0(q.rows_with_inferred_date), 'stamped to their month', 'var(--amber)') +
     kpi('Missing status', n0(q.missing_status), 'no status recorded', 'var(--red)');
 
+  $('qConnect').innerHTML =
+    '<p>The Sales logs are not independent of Lead Gen. Each Sales row is one lead pitched under one contractor, and the job-post link ties it back to the lead Rey sourced. <b>' +
+    pct1(lk.pitches_traced_to_a_lead, lk.pitches_total) + '</b> of pitches match a lead this way.</p>' +
+    '<p>That is why the same lead appears under up to four contractors, and why the Overview counts leads and pitches separately: sourcing 1,000 leads is not 1,000 messages, it is closer to 3,600.</p>' +
+    '<p>Only <b>' + lk.closed_traced + ' of ' + lk.closed_total + '</b> closed clients trace to a sourced lead. The rest are logged without a link, mostly referrals or work from before June, so credit for them cannot be given to lead generation from the data we have.</p>';
+
   var lines = [
-    ['Rows imported', n0(q.rows_imported)],
+    ['Pitches imported', n0(q.rows_imported)],
     ['Date range', m.first + ' to ' + m.last],
     ['Duplicates removed', n0(q.duplicates_removed)],
     ['Rows with an inferred date', n0(q.rows_with_inferred_date)],
@@ -675,7 +1148,7 @@ function parsePaste(text) {
       else { bad++; continue; }
     }
     out.push({
-      c: S.c === 'ALL' ? 'AB' : S.c, d: date, inf: 0,
+      c: codes()[0], d: date, inf: 0,
       n: (p[1] || '').trim() || null, e: (p[2] || '').trim() || null,
       co: (p[3] || '').trim() || null, p: (p[4] || '').trim() || null,
       r: (p[5] || '').trim() || null, l: (p[6] || '').trim() || null,
@@ -690,9 +1163,9 @@ function setupPaste() {
   function close() { modal.classList.remove('on'); }
   $('btnPaste').onclick = function () {
     $('pasteBox').value = ''; $('pastePreview').textContent = '';
-    $('pasteMsg').textContent = S.c === 'ALL'
-      ? 'Pick a contractor first, or rows land under AB.'
-      : 'Rows will be added under ' + S.c + '.';
+    $('pasteMsg').textContent = codes().length > 1
+      ? 'Pick one contractor first, or rows land under ' + codes()[0] + '.'
+      : 'Rows will be added under ' + codes()[0] + '.';
     modal.classList.add('on'); $('pasteBox').focus();
   };
   $('pasteX').onclick = close;
@@ -717,8 +1190,13 @@ function setupPaste() {
 
 // ---------------------------------------------------------------- shell
 
+// Pages that are about pitches follow the contractor picker; Lead Gen and
+// Social are not split by contractor, so the picker would do nothing there.
+var USES_CONTRACTOR = { overview: 1, performance: 1, analytics: 1, log: 1, pipeline: 1 };
+
 function show(page) {
   S.page = page;
+  $('selC').style.visibility = USES_CONTRACTOR[page] ? '' : 'hidden';
   var tabs = document.querySelectorAll('#tabs button'), i;
   for (i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.p === page);
   var panels = document.querySelectorAll('.panel');
@@ -729,6 +1207,8 @@ function show(page) {
 function render() {
   if (!S.sum) return;
   if (S.page === 'overview') renderOverview();
+  else if (S.page === 'leadgen') renderLeadGen();
+  else if (S.page === 'social') renderSocial();
   else if (S.page === 'performance') renderPerformance();
   else if (S.page === 'analytics') renderAnalytics();
   else if (S.page === 'log') renderLog();
@@ -759,18 +1239,26 @@ function boot() {
   $('logS').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logP').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logMore').onclick = function () { S.logLimit += 200; renderLog(); };
+  $('lgView').onchange = function () { S.leadLimit = 100; renderLeadTable(); };
+  $('lgQ').oninput = function () { S.leadLimit = 100; renderLeadTable(); };
+  $('lgMore').onclick = function () { S.leadLimit += 100; renderLeadTable(); };
   setupPaste();
 
   Promise.all([
     fetch('data/summary.json').then(function (r) { return r.json(); }),
-    fetch('data/quality.json').then(function (r) { return r.json(); })
+    fetch('data/quality.json').then(function (r) { return r.json(); }),
+    fetch('data/smm.json').then(function (r) { return r.json(); }).catch(function () { return []; })
   ]).then(function (res) {
-    S.sum = res[0]; S.quality = res[1];
+    S.sum = res[0]; S.quality = res[1]; S.smm = res[2];
+    markSuspect(S.smm);
     $('genAt').textContent = (S.sum.meta.generated || '').replace('T', ' ');
 
-    var codes = Object.keys(S.sum.meta.contractors).sort();
+    var present = Object.keys(S.sum.meta.contractors).sort();
     $('selC').innerHTML = '<option value="ALL">All contractors</option>' +
-      codes.map(function (c) {
+      Object.keys(OWNERS).map(function (p) {
+        return '<option value="P:' + p + '">' + p + ' · ' + OWNERS[p].codes.join(' + ') + '</option>';
+      }).join('') +
+      present.map(function (c) {
         var mgr = CONTRACTORS[c] ? CONTRACTORS[c].manager : '?';
         return '<option value="' + c + '">' + c + ' · ' + mgr + '</option>';
       }).join('');

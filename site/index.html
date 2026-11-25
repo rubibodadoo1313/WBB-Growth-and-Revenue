@@ -21,14 +21,16 @@
     </a>
     <nav class="tabs" id="tabs">
       <button class="on" data-p="overview">Overview</button>
-      <button data-p="performance">Performance</button>
+      <button data-p="leadgen">Lead Gen</button>
+      <button data-p="performance">Sales</button>
       <button data-p="analytics">Analytics</button>
-      <button data-p="log">Outreach Log</button>
       <button data-p="pipeline">Pipeline</button>
+      <button data-p="social">Social</button>
+      <button data-p="log">Pitch Log</button>
       <button data-p="data">Data</button>
     </nav>
     <div class="hactions">
-      <select class="f" id="selC" title="Contractor"></select>
+      <select class="f" id="selC" title="Sales person or contractor"></select>
       <select class="f" id="selM" title="Month"></select>
       <button class="btn sm" id="btnTheme" title="Switch between light and dark" aria-label="Switch between light and dark">☽</button>
     </div>
@@ -49,13 +51,17 @@
     <div class="grid g4" id="ovKpis"></div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card">
-        <h2>Outreach by month <span class="n" id="ovTrendNote"></span></h2>
+        <h2>Pitches and leads by month <span class="n" id="ovTrendNote"></span></h2>
         <div id="ovTrend"></div>
       </div>
       <div class="card">
-        <h2>Funnel <span class="n">All selected rows</span></h2>
+        <h2>Funnel <span class="n">Pitches and leads</span></h2>
         <div id="ovFunnel"></div>
       </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>The team <span class="n">Follows the month picker</span></h2>
+      <div class="tgrid team" id="ovTeam"></div>
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card">
@@ -71,12 +77,13 @@
 
   <section class="panel" id="p-performance">
     <div class="phead">
-      <div><h1>Performance</h1><p>Actual against target. Replaces Monthly Overview, Weekly Overview and Weekly Breakdown.</p></div>
+      <div><h1>Sales</h1><p>Apple and Dansh: pitches against target, per contractor. Replaces Monthly Overview, Weekly Overview and Weekly Breakdown.</p></div>
     </div>
     <div class="grid g4" id="perfKpis"></div>
     <div class="card" style="margin-top:16px">
       <h2>Monthly target attainment <span class="n" id="perfMonthNote"></span></h2>
       <div id="perfTargets"></div>
+      <p class="note" style="margin-top:12px">Targets are the old workbook’s (400 pitches, 15 calls, 2 closes a contractor a month). They predate the new roles and disagree with the KPI document, so read them as placeholders. Which contractor belongs to Apple and which to Dansh is an assumption until the team confirms it.</p>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>Weekly breakdown</h2>
@@ -109,9 +116,72 @@
     </div>
   </section>
 
+  <section class="panel" id="p-leadgen">
+    <div class="phead">
+      <div><h1>Lead Gen</h1><p id="lgSub">Loading…</p></div>
+    </div>
+    <div class="grid g3" id="lgKpis"></div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card">
+        <h2>Leads sourced by month</h2>
+        <div id="lgMonths"></div>
+      </div>
+      <div class="card">
+        <h2>How big is a day? <span class="n">Most common daily totals</span></h2>
+        <div id="lgCadence"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Where good leads come from <span class="n">Sourced platform, judged by what sales got back</span></h2>
+      <div class="tablewrap"><table id="lgPlat"></table></div>
+      <p class="note" id="lgPlatNote"></p>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card">
+        <h2>One lead, how many contractors?</h2>
+        <div id="lgFan"></div>
+      </div>
+      <div class="card">
+        <h2>Tracker completeness</h2>
+        <div id="lgQuality"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Leads <span class="n" id="lgCount"></span></h2>
+      <div class="toolbar" style="margin-bottom:12px">
+        <input class="f" id="lgQ" placeholder="Search company, role, platform…" style="min-width:240px">
+        <select class="f" id="lgView">
+          <option value="all">All leads</option>
+          <option value="unpitched">Never pitched</option>
+          <option value="replied">Got a reply or better</option>
+          <option value="closed">Closed</option>
+        </select>
+      </div>
+      <div class="tablewrap"><table id="lgTable"></table></div>
+      <div style="text-align:center;margin-top:14px"><button class="btn" id="lgMore">Show more</button></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-social">
+    <div class="phead">
+      <div><h1>Social</h1><p id="smSub">Loading…</p></div>
+    </div>
+    <div class="grid g3" id="smKpis"></div>
+    <div class="grid g3" style="margin-top:16px" id="smTrend"></div>
+    <p class="note" style="margin-top:10px" id="smSuspect"></p>
+    <div class="card" style="margin-top:16px">
+      <h2>By month and platform</h2>
+      <div class="tablewrap"><table id="smTable"></table></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>What can and cannot be trusted</h2>
+      <div class="note" id="smTrust"></div>
+    </div>
+  </section>
+
   <section class="panel" id="p-log">
     <div class="phead">
-      <div><h1>Outreach log</h1><p>The source of truth. Everything else on this site is a query over this table.</p></div>
+      <div><h1>Pitch log</h1><p>One row per lead pitched under one contractor. Everything on the sales pages is a query over this table.</p></div>
       <div class="sp"></div>
       <button class="btn primary sm" id="btnPaste">Paste rows</button>
     </div>
@@ -153,7 +223,11 @@
     <div class="phead">
       <div><h1>Data</h1><p>What the import found, and what it had to repair.</p></div>
     </div>
-    <div class="grid g4" id="qKpis"></div>
+    <div class="grid g3" id="qKpis"></div>
+    <div class="card" style="margin-top:16px">
+      <h2>How the sheets connect</h2>
+      <div class="note" id="qConnect"></div>
+    </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card">
         <h2>Import reconciliation</h2>
