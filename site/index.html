@@ -13,40 +13,51 @@
 </head>
 <body>
 
-<header class="site">
-  <div class="wrap hrow">
-    <a class="brand" href="https://workbeyondborder.com" target="_blank" rel="noopener">
-      <img class="logo" alt="Work Beyond Borders" src="assets/logo.png">
-      <div><b>Growth &amp; Revenue</b><span>Work Beyond Borders</span></div>
-    </a>
-    <nav class="tabs" id="tabs">
-      <button class="on" data-p="overview">Overview</button>
-      <button data-p="leadgen">Lead Gen</button>
-      <button data-p="performance">Sales</button>
-      <button data-p="analytics">Analytics</button>
-      <button data-p="pipeline">Pipeline</button>
-      <button data-p="social">Social</button>
-      <button data-p="log">Pitch Log</button>
-      <button data-p="data">Data</button>
-    </nav>
-    <div class="hactions">
-      <select class="f" id="selC" title="Sales person or contractor"></select>
-      <select class="f" id="selM" title="Month"></select>
-      <button class="btn sm" id="btnTheme" title="Switch between light and dark" aria-label="Switch between light and dark">☽</button>
+<div class="shell">
+<aside class="side" id="side" aria-label="Main navigation">
+  <a class="sbrand" href="https://workbeyondborder.com" target="_blank" rel="noopener">
+    <img class="logo" alt="Work Beyond Borders" src="assets/logo.png">
+    <div><b>Work Beyond Border</b><span>Growth &amp; Revenue</span></div>
+  </a>
+  <div class="ucard">
+    <div class="av" id="uAv">A</div>
+    <div class="ut"><b id="uName">Admin</b><span id="uRole">Admin</span></div>
+  </div>
+  <label class="asrole"><span>Preview as</span><select class="f" id="selRole"></select></label>
+  <nav class="snav" id="tabs"></nav>
+  <div class="sfoot">
+    <div class="acct"><b>Account</b><span>Preview build · sign-in comes next</span></div>
+    <div class="themeseg" role="group" aria-label="Theme">
+      <button id="thLight" aria-label="Light theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <button id="thDark" aria-label="Dark theme"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     </div>
   </div>
-</header>
+</aside>
+<div class="scrim" id="scrim"></div>
 
-<div class="prebanner wrap" id="preview">
-  <b>Preview build.</b> No sign-in yet and nothing is saved to a server — rows you add stay in this browser only.
+<div class="content">
+  <div class="mobbar"><button class="btn sm" id="btnMenu" aria-label="Open menu">☰</button><b>Growth &amp; Revenue</b></div>
+  <div class="wrap">
+
+<div class="prebanner" id="preview">
+  <b>Preview build.</b> No sign-in yet, so the role switch only changes what you see — it protects nothing — and everything you change is saved in this browser only.
   Figures come from the exported sheets, imported <span id="genAt">—</span>.
 </div>
 
-<main class="wrap">
+<div class="filters" id="filters">
+  <select class="f" id="selC" title="Sales person or contractor"></select>
+  <div class="mnav">
+    <button class="btn sm" id="mPrev" aria-label="Previous month">‹</button>
+    <select class="f" id="selM" title="Month"></select>
+    <button class="btn sm" id="mNext" aria-label="Next month">›</button>
+  </div>
+</div>
+
+<main>
 
   <section class="panel on" id="p-overview">
     <div class="phead">
-      <div><h1>Overview</h1><p id="ovSub">Loading…</p></div>
+      <div><h1 id="ovHello">Overview</h1><p id="ovSub">Loading…</p></div>
     </div>
     <div class="grid g4" id="ovKpis"></div>
     <div class="grid g2" style="margin-top:16px">
@@ -165,6 +176,8 @@
   <section class="panel" id="p-social">
     <div class="phead">
       <div><h1>Social</h1><p id="smSub">Loading…</p></div>
+      <div class="sp"></div>
+      <button class="btn primary sm" id="btnDay">Log a day</button>
     </div>
     <div class="grid g3" id="smKpis"></div>
     <div class="grid g3" style="margin-top:16px" id="smTrend"></div>
@@ -176,6 +189,49 @@
     <div class="card" style="margin-top:16px">
       <h2>What can and cannot be trusted</h2>
       <div class="note" id="smTrust"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="p-evals">
+    <div class="phead">
+      <div><h1>Evaluations</h1><p id="evSub"></p></div>
+      <div class="sp"></div>
+      <select class="f" id="evMonth" title="Evaluation month"></select>
+      <button class="btn sm" id="evExport">Export CSV</button>
+    </div>
+    <div class="grid g4" id="evKpis"></div>
+    <div class="card" style="margin-top:16px">
+      <h2>This month <span class="n">Numbers beside the review, so it starts from evidence</span></h2>
+      <div class="tgrid team" id="evCards"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>History <span class="n">Average rating out of 5</span></h2>
+      <div class="tablewrap"><table id="evHistory"></table></div>
+      <p class="note" style="margin-top:12px">Each review is stored as month + person + direction. When the team reviews MGP, the same form is used with the direction reversed, so the history here simply grows a second set of rows.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="p-manage">
+    <div class="phead">
+      <div><h1>Manage</h1><p>Targets, who looks after which contractor, and the changes saved in this browser.</p></div>
+    </div>
+    <p class="note" id="mgMsg" style="margin-bottom:12px"></p>
+    <div class="grid g2">
+      <div class="card">
+        <h2>Monthly targets <span class="n">Per contractor</span></h2>
+        <div class="fgrid" id="mgTargets"></div>
+        <p class="note" style="margin-top:12px">Placeholders taken from the old sheets. They predate the new roles and disagree with the KPI document.</p>
+      </div>
+      <div class="card">
+        <h2>Contractor owners <span class="n">Who pitches under each</span></h2>
+        <div class="fgrid" id="mgOwners"></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Changes saved in this browser</h2>
+      <div id="mgChanges"></div>
+      <p class="note" style="margin-top:12px">These are laid over the imported data and never change the source sheets. Nobody else can see them until sign-in and a server exist.</p>
+      <div style="margin-top:12px"><button class="btn danger sm" id="mgClear">Remove all of them</button></div>
     </div>
   </section>
 
@@ -242,6 +298,10 @@
 
 </main>
 
+  </div>
+</div>
+</div>
+
 <div class="modal" id="pasteModal">
   <div class="mbody">
     <div class="mhead"><b>Paste rows</b><button class="btn ghost sm" id="pasteX">✕</button></div>
@@ -256,6 +316,59 @@
       <span style="flex:1"></span>
       <button class="btn" id="pasteCancel">Cancel</button>
       <button class="btn primary" id="pasteSave">Add rows</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="editModal">
+  <div class="mbody">
+    <div class="mhead"><b id="edTitle">Edit pitch</b><button class="btn ghost sm" id="edX" aria-label="Close">✕</button></div>
+    <div style="padding:18px">
+      <p class="note" id="edInfo" style="margin-bottom:14px"></p>
+      <div class="fgrid">
+        <label class="fld"><span>Status</span><select class="f" id="edStatus"></select></label>
+        <label class="fld"><span>Follow-up date</span><input class="f" type="date" id="edFu"></label>
+        <label class="fld wide"><span>Notes</span><textarea class="evtext" id="edNote" rows="3"></textarea></label>
+      </div>
+    </div>
+    <div class="mfoot">
+      <span class="note" id="edMsg"></span><span style="flex:1"></span>
+      <button class="btn danger" id="edRevert">Undo my edit</button>
+      <button class="btn" id="edCancel">Cancel</button>
+      <button class="btn primary" id="edSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="dayModal">
+  <div class="mbody">
+    <div class="mhead"><b>Log a social day</b><button class="btn ghost sm" id="dayX" aria-label="Close">✕</button></div>
+    <div style="padding:18px">
+      <div class="fgrid" style="margin-bottom:12px">
+        <label class="fld"><span>Date</span><input class="f" type="date" id="dayDate"></label>
+        <label class="fld"><span>Platform</span><select class="f" id="dayPlat"></select></label>
+      </div>
+      <div class="fgrid" id="dayFields"></div>
+    </div>
+    <div class="mfoot">
+      <span class="note" id="dayMsg"></span><span style="flex:1"></span>
+      <button class="btn" id="dayCancel">Cancel</button>
+      <button class="btn primary" id="daySave">Save day</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="evModal">
+  <div class="mbody wide">
+    <div class="mhead"><b id="evTitle">Evaluation</b><button class="btn ghost sm" id="evX" aria-label="Close">✕</button></div>
+    <div style="padding:18px" id="evBody"></div>
+    <div class="mfoot">
+      <span class="note" id="evMsg"></span><span style="flex:1"></span>
+      <span id="evAvg" class="note"></span>
+      <button class="btn" id="evClose">Close</button>
+      <button class="btn" id="evReopen">Reopen</button>
+      <button class="btn" id="evDraft">Save draft</button>
+      <button class="btn primary" id="evSubmit">Submit</button>
     </div>
   </div>
 </div>

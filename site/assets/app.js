@@ -318,7 +318,8 @@ function renderOverview() {
   var span = S.m === 'ALL'
     ? (solid.length ? monthLabel(solid[0]) + ' – ' + monthLabel(solid[solid.length - 1]) : '—')
     : monthLabel(S.m);
-  $('ovSub').textContent = scopeLabel() + ' · ' + span + ' · ' + n0(t.outreach) + ' pitches · ' +
+  $('ovHello').textContent = 'Hello, ' + ROLES[S.role].name;
+  $('ovSub').textContent = greeting() + ' · ' + scopeLabel() + ' · ' + span + ' · ' + n0(t.outreach) + ' pitches · ' +
     n0(lt.n) + ' leads sourced (leads are not split by contractor)';
 
   var perLead = lt.pitched ? (lt.pitches / lt.pitched).toFixed(1) : null;
@@ -926,7 +927,7 @@ function loadLogs(then) {
   need.forEach(function (code) {
     fetch('data/outreach-' + code + '.json')
       .then(function (r) { return r.json(); })
-      .then(function (rows) { S.logs[code] = rows; })
+      .then(function (rows) { patchLogs(rows); S.logs[code] = rows; })
       .catch(function () { S.logs[code] = []; })
       .then(function () { if (--left === 0) then(); });
   });
@@ -976,7 +977,8 @@ function renderLog() {
   $('logCount').textContent = n0(rows.length) + ' rows';
   var shown = rows.slice(0, S.logLimit);
   var html = '<thead><tr><th>Date</th><th>Contractor</th><th>Company</th><th>Role</th>' +
-    '<th>Platform</th><th>Status</th><th>Lead</th><th>Contact</th></tr></thead><tbody>';
+    '<th>Platform</th><th>Status</th><th>Lead</th><th>Contact</th>' + (can('edit') ? '<th></th>' : '') + '</tr></thead><tbody>';
+  S.shownRows = shown;
   for (var i = 0; i < shown.length; i++) {
     var r = shown[i];
     html += '<tr' + (r.loc ? ' class="local"' : '') + '>' +
@@ -988,10 +990,14 @@ function renderLog() {
       '<td class="tight">' + esc(r.p || '—') + '</td>' +
       '<td class="tight"><span class="chip" style="color:' + (SCOLOR[r.s] || 'var(--muted)') + '"><i></i>' + esc(r.s || 'Unspecified') + '</span></td>' +
       '<td class="tight">' + (r.loc ? '<span class="note">added here</span>' : r.li != null ? '<span class="chip">from lead gen</span>' : '<span class="note">untraced</span>') + '</td>' +
-      '<td>' + (r.e ? esc(r.e) : '<span class="note">—</span>') + '</td></tr>';
+      '<td>' + (r.e ? esc(r.e) : '<span class="note">—</span>') + '</td>' +
+      (can('edit') ? '<td class="tight"><button class="btn sm" data-i="' + i + '">Edit</button>' +
+        (r.ed ? '<span class="sub">edited by ' + esc(r.ed.by) + '</span>' : '') + '</td>' : '') + '</tr>';
   }
   $('logTable').innerHTML = shown.length ? html + '</tbody>'
     : '<tbody><tr><td class="empty">Nothing matches those filters</td></tr></tbody>';
+  var eb = $('logTable').querySelectorAll('button[data-i]');
+  for (var q = 0; q < eb.length; q++) eb[q].onclick = function () { openEdit(S.shownRows[+this.dataset.i]); };
   $('logMore').style.display = rows.length > S.logLimit ? '' : 'none';
   $('logMore').textContent = 'Show more (' + n0(rows.length - S.logLimit) + ' hidden)';
 }
@@ -1179,13 +1185,611 @@ function setupPaste() {
   $('pasteSave').onclick = function () {
     var r = parsePaste($('pasteBox').value);
     if (!r.rows.length) { $('pasteMsg').textContent = 'Nothing to add — check the date column.'; return; }
+    var who = stamp();
+    r.rows.forEach(function (x) { x.ed = who; });
     S.local = S.local.concat(r.rows);
-    try { localStorage.setItem('gr-local-rows', JSON.stringify(S.local)); } catch (e) { /* private mode */ }
+    store('gr-local-rows', S.local);
     close();
     S.logLimit = 200;
+    rebuildAdjusted();
     fillLogFilters();
-    renderLog();
+    render();
   };
+}
+
+// ---------------------------------------------------------------- roles
+
+// PREVIEW ONLY. Anyone can flip this switch, so it demonstrates what each role
+// sees; it does not protect anything. Real enforcement arrives with sign-in
+// and a server (row-level rules), at which point this table is what those
+// rules are written from. Apple, Dansh, Rey and Noe get their own roles then.
+var ROLES = {
+  admin: { id: 'admin', name: 'Admin', label: 'Administrator', edit: true, manage: true, evaluate: false },
+  mgp:   { id: 'mgp',   name: 'MGP',   label: 'Leader · supervisor', edit: true, manage: true, evaluate: true }
+};
+
+function can(action) { return !!ROLES[S.role][action]; }
+
+function store(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ }
+}
+function recall(key, fallback) {
+  try {
+    var raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) { return fallback; }
+}
+
+// ---------------------------------------------------------------- navigation
+
+var ICONS = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  share: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+  bars: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  funnel: '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  db: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  check: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="m9 14 2 2 4-4"/>',
+  sliders: '<path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h10M20 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'
+};
+
+var NAV = [
+  { sec: 'Dashboards', items: [['overview', 'Overview', 'grid'], ['leadgen', 'Lead Gen', 'search'],
+    ['performance', 'Sales', 'trend'], ['social', 'Social', 'share']] },
+  { sec: 'Analysis', items: [['analytics', 'Analytics', 'bars'], ['pipeline', 'Pipeline', 'funnel']] },
+  { sec: 'Records', items: [['log', 'Pitch Log', 'list'], ['data', 'Data', 'db']] },
+  { sec: 'Team', items: [['evals', 'Evaluations', 'check'], ['manage', 'Manage', 'sliders']] }
+];
+
+function buildNav() {
+  var html = '';
+  NAV.forEach(function (group) {
+    html += '<div class="sec">' + group.sec + '</div>';
+    group.items.forEach(function (it) {
+      html += '<button data-p="' + it[0] + '"' + (S.page === it[0] ? ' class="on"' : '') + '>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[it[2]] + '</svg><span>' + it[1] + '</span></button>';
+    });
+  });
+  $('tabs').innerHTML = html;
+  var btns = $('tabs').querySelectorAll('button');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].onclick = function () {
+      S.logLimit = 200;
+      show(this.dataset.p);
+      closeMenu();
+    };
+  }
+}
+
+function closeMenu() { $('side').classList.remove('open'); $('scrim').classList.remove('on'); }
+
+function setRole(id) {
+  S.role = ROLES[id] ? id : 'admin';
+  store('gr-role', S.role);
+  var r = ROLES[S.role];
+  $('uAv').textContent = r.name.charAt(0);
+  $('uName').textContent = r.name;
+  $('uRole').textContent = r.label;
+  $('selRole').value = S.role;
+  // Edit controls live in several pages; a re-render redraws them for the role.
+  if (S.sum) render();
+}
+
+function stepMonth(dir) {
+  var sel = $('selM'), i = sel.selectedIndex + dir;
+  if (i < 0 || i >= sel.options.length) return;
+  sel.selectedIndex = i;
+  sel.onchange();
+}
+
+function setupShell() {
+  var saved = recall('gr-role', 'admin');
+  S.role = ROLES[saved] ? saved : 'admin';
+  buildNav();
+
+  $('selRole').innerHTML = Object.keys(ROLES).map(function (k) {
+    return '<option value="' + k + '">' + ROLES[k].name + ' · ' + ROLES[k].label + '</option>';
+  }).join('');
+  $('selRole').onchange = function () { setRole(this.value); };
+  setRole(S.role);
+
+  function paintTheme() {
+    var t = document.documentElement.dataset.theme;
+    if (!t) t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    $('thLight').classList.toggle('on', t === 'light');
+    $('thDark').classList.toggle('on', t === 'dark');
+  }
+  function pick(t) {
+    document.documentElement.dataset.theme = t;
+    store('gr-theme', t);
+    paintTheme();
+  }
+  var theme = recall('gr-theme', null);
+  if (theme) document.documentElement.dataset.theme = theme;
+  $('thLight').onclick = function () { pick('light'); };
+  $('thDark').onclick = function () { pick('dark'); };
+  paintTheme();
+
+  $('btnMenu').onclick = function () { $('side').classList.add('open'); $('scrim').classList.add('on'); };
+  $('scrim').onclick = closeMenu;
+  $('mPrev').onclick = function () { stepMonth(-1); };
+  $('mNext').onclick = function () { stepMonth(1); };
+}
+
+function greeting() {
+  var d = new Date(), days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return days[d.getDay()] + ', ' + d.getDate() + ' ' + ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()] + ' ' + d.getFullYear();
+}
+
+// ---------------------------------------------------------------- local changes
+//
+// Everything a person changes in the preview is kept in this browser and laid
+// over the imported data. Nothing here touches the source workbooks, and every
+// change records who made it and when, so it can be shown and undone.
+
+var STATUS_CHOICES = ['Sent', 'Pending', 'Replied', 'Warm Lead', 'Scheduled DC', '1st Follow Up',
+  '2nd Follow Up', '3rd Follow Up', 'Nurture', 'Closed', 'Lost', 'No Response', 'Unspecified'];
+
+function rowKey(r) { return [r.c, r.d, r.l || '', r.co || '', r.r || ''].join('|'); }
+function stamp() { return { by: ROLES[S.role].name, at: new Date().toISOString().slice(0, 16).replace('T', ' ') }; }
+
+function loadChanges() {
+  S.local = recall('gr-local-rows', []);
+  S.edits = recall('gr-row-edits', {});
+  S.smmLocal = recall('gr-smm-local', []);
+  S.evals = recall('gr-evals', {});
+  var cfg = recall('gr-config', null);
+  if (cfg) {
+    if (cfg.targets) Object.keys(cfg.targets).forEach(function (k) { if (typeof cfg.targets[k] === 'number') TARGETS[k] = cfg.targets[k]; });
+    if (cfg.owners) applyOwners(cfg.owners);
+  }
+}
+
+function applyOwners(map) {
+  Object.keys(OWNERS).forEach(function (p) { OWNERS[p].codes = []; });
+  SALES_CODES.forEach(function (c) {
+    var p = map[c] && OWNERS[map[c]] ? map[c] : CONTRACTORS[c].manager;
+    OWNERS[p].codes.push(c);
+    CONTRACTORS[c].manager = p;
+  });
+}
+
+// Imported figures, kept untouched, so every change can be re-applied from
+// scratch rather than patched on top of a patch.
+function rebuildAdjusted() {
+  var base = S.base, facts = {}, daily = {}, weekly = {}, i;
+  function fk(m, c, p, s, t) { return [m, c, p, s, t].join('|'); }
+  function bump(m, c, p, s, t, n) {
+    var k = fk(m, c, p, s, t);
+    if (!facts[k]) facts[k] = { m: m, c: c, p: p, s: s, t: t, n: 0 };
+    facts[k].n += n;
+  }
+  base.facts.forEach(function (f) { facts[fk(f.m, f.c, f.p, f.s, f.t)] = { m: f.m, c: f.c, p: f.p, s: f.s, t: f.t, n: f.n }; });
+  base.daily.forEach(function (d) { daily[d.d + '|' + d.c] = { d: d.d, c: d.c, n: d.n }; });
+  base.weekly.forEach(function (w) { weekly[w.m + '|' + w.w + '|' + w.c] = { m: w.m, w: w.w, c: w.c, n: w.n }; });
+
+  Object.keys(S.edits).forEach(function (k) {
+    var e = S.edits[k];
+    if (e.from !== e.s) { bump(e.m, e.c, e.p, e.from, e.t, -1); bump(e.m, e.c, e.p, e.s, e.t, 1); }
+  });
+  for (i = 0; i < S.local.length; i++) {
+    var r = S.local[i], m = r.d.slice(0, 7), dt = new Date(r.d + 'T00:00:00'), wk = Math.min(Math.floor((dt.getDate() - 1) / 7) + 1, 5);
+    bump(m, r.c, r.p || 'Unspecified', r.s || 'Unspecified', 0, 1);
+    var dk = r.d + '|' + r.c;
+    daily[dk] = daily[dk] || { d: r.d, c: r.c, n: 0 }; daily[dk].n++;
+    var wkk = m + '|' + wk + '|' + r.c;
+    weekly[wkk] = weekly[wkk] || { m: m, w: wk, c: r.c, n: 0 }; weekly[wkk].n++;
+  }
+  S.sum.facts = Object.keys(facts).map(function (k) { return facts[k]; }).filter(function (f) { return f.n > 0; });
+  S.sum.daily = Object.keys(daily).map(function (k) { return daily[k]; });
+  S.sum.weekly = Object.keys(weekly).map(function (k) { return weekly[k]; });
+}
+
+// Re-apply saved status/notes to the freshly loaded log rows.
+function patchLogs(rows) {
+  if (!Object.keys(S.edits).length) return;
+  rows.forEach(function (r) {
+    var e = S.edits[rowKey(r)];
+    if (!e) return;
+    r.s = e.s === 'Unspecified' ? null : e.s;
+    r.fu = e.fu || r.fu; r.nt = e.nt != null ? e.nt : r.nt; r.ed = e;
+  });
+}
+
+function mergeSocial() {
+  var map = {};
+  S.smmBase.forEach(function (r) { map[r.d + '|' + r.p] = r; });
+  S.smmLocal.forEach(function (r) { map[r.d + '|' + r.p] = r; });
+  S.smm = Object.keys(map).map(function (k) { return map[k]; })
+    .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.p < b.p ? -1 : 1; });
+  S.smm.forEach(function (r) { delete r.bad; });
+  markSuspect(S.smm);
+}
+
+// ---- edit one pitch
+
+function openEdit(row) {
+  S.editing = row;
+  $('edTitle').textContent = (row.co || 'Pitch') + ' · ' + row.c;
+  $('edInfo').innerHTML = esc(row.r || 'No role recorded') + ' · ' + esc(row.p || 'no platform') + ' · pitched ' + esc(row.d) +
+    (row.l ? ' · <a class="lnk" href="' + esc(row.l) + '" target="_blank" rel="noopener">job post</a>' : '');
+  $('edStatus').innerHTML = STATUS_CHOICES.map(function (s) {
+    return '<option' + ((row.s || 'Unspecified') === s ? ' selected' : '') + '>' + s + '</option>';
+  }).join('');
+  $('edFu').value = row.fu || '';
+  $('edNote').value = row.nt || '';
+  $('edMsg').textContent = row.ed ? 'Last changed by ' + row.ed.by + ' on ' + row.ed.at + '.' : '';
+  $('edRevert').style.display = row.ed ? '' : 'none';
+  $('editModal').classList.add('on');
+}
+
+function saveEdit(revert) {
+  var row = S.editing;
+  if (!row) return;
+  if (row.loc) {
+    // A row added in this browser: change it in place.
+    if (!revert) { row.s = $('edStatus').value === 'Unspecified' ? null : $('edStatus').value; row.fu = $('edFu').value || null; row.nt = $('edNote').value.trim() || null; row.ed = stamp(); }
+    store('gr-local-rows', S.local);
+  } else {
+    var key = rowKey(row), prior = S.edits[key];
+    var from = prior ? prior.from : (row.s || 'Unspecified');
+    if (revert) {
+      row.s = from === 'Unspecified' ? null : from;
+      delete S.edits[key]; delete row.ed;
+    } else {
+      var e = stamp();
+      e.c = row.c; e.m = row.d.slice(0, 7); e.p = row.p || 'Unspecified'; e.t = row.li != null ? 1 : 0;
+      e.from = from; e.s = $('edStatus').value; e.fu = $('edFu').value || null; e.nt = $('edNote').value.trim() || null;
+      S.edits[key] = e;
+      row.s = e.s === 'Unspecified' ? null : e.s; row.fu = e.fu; row.nt = e.nt; row.ed = e;
+    }
+    store('gr-row-edits', S.edits);
+  }
+  $('editModal').classList.remove('on');
+  rebuildAdjusted();
+  render();
+}
+
+// ---- log a social day
+
+var DAY_FIELDS = [['f', 'Followers'], ['im', 'Impressions'], ['rc', 'Reach'], ['pv', 'Profile visits'],
+  ['lk', 'Likes / reactions'], ['cm', 'Comments'], ['sh', 'Shares'], ['sv', 'Saves'], ['lc', 'Link clicks'],
+  ['cv', 'Content views']];
+
+function openDay() {
+  $('dayFields').innerHTML = DAY_FIELDS.map(function (f) {
+    return '<label class="fld"><span>' + f[1] + '</span><input class="f" type="number" min="0" id="dm_' + f[0] + '" placeholder="blank = not reported"></label>';
+  }).join('');
+  $('dayDate').value = new Date().toISOString().slice(0, 10);
+  $('dayPlat').innerHTML = SOCIAL_PLATFORMS.map(function (p) { return '<option>' + p + '</option>'; }).join('');
+  $('dayMsg').textContent = 'A day you log replaces any existing row for the same platform and date.';
+  $('dayModal').classList.add('on');
+}
+
+function saveDay() {
+  var d = $('dayDate').value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { $('dayMsg').textContent = 'Pick a date first.'; return; }
+  var row = { d: d, p: $('dayPlat').value, nf: null, st: null };
+  var any = false;
+  DAY_FIELDS.forEach(function (f) {
+    var v = $('dm_' + f[0]).value;
+    row[f[0]] = v === '' ? null : Number(v);
+    if (v !== '') any = true;
+  });
+  if (!any) { $('dayMsg').textContent = 'Enter at least one number. Blanks stay blank and are never saved as zero.'; return; }
+  var s = stamp(); row.by = s.by; row.at = s.at; row.loc = 1;
+  S.smmLocal = S.smmLocal.filter(function (r) { return !(r.d === row.d && r.p === row.p); });
+  S.smmLocal.push(row);
+  store('gr-smm-local', S.smmLocal);
+  $('dayModal').classList.remove('on');
+  mergeSocial();
+  render();
+}
+
+// ---------------------------------------------------------------- manage
+
+function renderManage() {
+  var t = TARGETS, labels = [['outreach', 'Pitches'], ['responded', 'Responded'], ['warm', 'Warm leads'], ['calls', 'Discovery calls'], ['closed', 'Closed']];
+  var ro = !can('manage');
+  $('mgTargets').innerHTML = labels.map(function (l) {
+    return '<label class="fld"><span>' + l[1] + '</span><input class="f" type="number" min="0" data-t="' + l[0] + '" value="' + t[l[0]] + '"' + (ro ? ' disabled' : '') + '></label>';
+  }).join('');
+  var inputs = $('mgTargets').querySelectorAll('input');
+  for (var i = 0; i < inputs.length; i++) {
+    inputs[i].onchange = function () {
+      var v = Number(this.value);
+      if (isNaN(v) || v < 0) { this.value = TARGETS[this.dataset.t]; return; }
+      TARGETS[this.dataset.t] = v;
+      saveConfig();
+      $('mgMsg').textContent = 'Targets saved. Every page uses them straight away.';
+    };
+  }
+
+  $('mgOwners').innerHTML = SALES_CODES.map(function (c) {
+    return '<label class="fld"><span>' + c + '</span><select class="f" data-c="' + c + '"' + (ro ? ' disabled' : '') + '>' +
+      Object.keys(OWNERS).map(function (p) {
+        return '<option' + (CONTRACTORS[c].manager === p ? ' selected' : '') + '>' + p + '</option>';
+      }).join('') + '</select></label>';
+  }).join('') +
+    '<p class="note" style="grid-column:1/-1">DCA and PNL stay with MGP and are not tracked here, because those contractors keep their own sheets.</p>';
+  var sels = $('mgOwners').querySelectorAll('select');
+  for (var j = 0; j < sels.length; j++) {
+    sels[j].onchange = function () {
+      var map = {};
+      var all = $('mgOwners').querySelectorAll('select');
+      for (var k = 0; k < all.length; k++) map[all[k].dataset.c] = all[k].value;
+      applyOwners(map);
+      saveConfig();
+      fillContractorSelect();
+      $('mgMsg').textContent = 'Assignments saved. Sales figures regroup straight away.';
+    };
+  }
+
+  var counts = [
+    ['Pitches edited', Object.keys(S.edits).length],
+    ['Pitches added', S.local.length],
+    ['Social days logged', S.smmLocal.length],
+    ['Evaluations', Object.keys(S.evals).length]
+  ];
+  $('mgChanges').innerHTML = counts.map(function (c) { return line(c[0], n0(c[1])); }).join('');
+}
+
+function saveConfig() {
+  var owners = {};
+  SALES_CODES.forEach(function (c) { owners[c] = CONTRACTORS[c].manager; });
+  store('gr-config', { targets: TARGETS, owners: owners });
+}
+
+function fillContractorSelect() {
+  var cur = S.c, present = Object.keys(S.sum.meta.contractors).sort();
+  $('selC').innerHTML = '<option value="ALL">All contractors</option>' +
+    Object.keys(OWNERS).map(function (p) {
+      return '<option value="P:' + p + '">' + p + ' · ' + OWNERS[p].codes.join(' + ') + '</option>';
+    }).join('') +
+    present.map(function (c) {
+      return '<option value="' + c + '">' + c + ' · ' + (CONTRACTORS[c] ? CONTRACTORS[c].manager : '?') + '</option>';
+    }).join('');
+  $('selC').value = cur;
+  if (!$('selC').value) { S.c = 'ALL'; $('selC').value = 'ALL'; }
+  render();
+}
+
+function clearChanges() {
+  if (!window.confirm('Remove every change saved in this browser: edited pitches, added pitches, logged social days, evaluations, targets and assignments? The imported data is not affected.')) return;
+  ['gr-local-rows', 'gr-row-edits', 'gr-smm-local', 'gr-evals', 'gr-config'].forEach(function (k) {
+    try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
+  });
+  window.location.reload();
+}
+
+// ---------------------------------------------------------------- evaluations
+//
+// MGP reviews each person she supervises once a month. A record is keyed by
+// month + subject + direction, so the same shape holds the later "team reviews
+// MGP" form without a new table: only dir changes from 'down' to 'up'.
+
+var PEOPLE = [
+  { name: 'Apple', role: 'Sales', extra: { key: 'followup', label: 'Follow-up discipline', hint: 'Chases replies and warm leads on time' } },
+  { name: 'Dansh', role: 'Sales', extra: { key: 'followup', label: 'Follow-up discipline', hint: 'Chases replies and warm leads on time' } },
+  { name: 'Rey', role: 'Lead generation', extra: { key: 'leadquality', label: 'Lead quality', hint: 'Leads that fit and get replies, not just volume' } },
+  { name: 'Noe', role: 'Brand & social media', extra: { key: 'consistency', label: 'Content consistency', hint: 'Posts and logs the insights on schedule' } }
+];
+
+var CRITERIA = [
+  { key: 'results', label: 'Results against targets', hint: 'What the numbers show for the month' },
+  { key: 'quality', label: 'Quality of work', hint: 'Accurate, complete and needs little rework' },
+  { key: 'reliability', label: 'Reliability', hint: 'Does what was agreed, when it was agreed' },
+  { key: 'communication', label: 'Communication and teamwork', hint: 'Keeps people informed, covers for teammates' },
+  { key: 'initiative', label: 'Initiative and improvement', hint: 'Spots problems and fixes them unprompted' }
+];
+
+var SCALE = ['Needs improvement', 'Below expectations', 'Meets expectations', 'Exceeds expectations', 'Outstanding'];
+
+function evKey(month, name, dir) { return month + '|' + name + '|' + (dir || 'down'); }
+function criteriaFor(person) { return CRITERIA.concat([person.extra]); }
+
+function evAverage(rec) {
+  if (!rec) return null;
+  var vals = Object.keys(rec.ratings || {}).map(function (k) { return rec.ratings[k]; }).filter(function (v) { return v > 0; });
+  return vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : null;
+}
+
+function evMonths() {
+  var set = {}, thisMonth = new Date().toISOString().slice(0, 7);
+  monthsInData().forEach(function (m) { set[m] = 1; });
+  set[thisMonth] = 1;
+  Object.keys(S.evals).forEach(function (k) { set[k.split('|')[0]] = 1; });
+  return Object.keys(set).sort();
+}
+
+// What the data says about this person in this month. Shown beside the
+// ratings so the review starts from evidence, not from memory.
+function snapshot(person, m) {
+  var rows, t, tgt;
+  if (person.name === 'Rey') {
+    var lt = leadTotals(S.sum.lfacts.filter(function (r) { return r.m === m; }));
+    var days = S.sum.lead_daily.filter(function (d) { return d.d.slice(0, 7) === m; });
+    return [['Leads sourced', n0(lt.n)], ['Active days', n0(days.length)],
+      ['Replied (of pitched)', pct1(lt.replied, lt.pitched)], ['Closed leads', n0(lt.closed)]];
+  }
+  if (OWNERS[person.name]) {
+    var set = OWNERS[person.name].codes;
+    rows = S.sum.facts.filter(function (f) { return f.m === m && set.indexOf(f.c) >= 0; });
+    t = totals(rows); tgt = set.length;
+    return [['Pitches', n0(t.outreach) + ' of ' + n0(TARGETS.outreach * tgt)],
+      ['Reply rate', pct1(t.responded, t.outreach)],
+      ['Discovery calls', n0(t.calls) + ' of ' + n0(TARGETS.calls * tgt)],
+      ['Closed', n0(t.closed) + ' of ' + n0(TARGETS.closed * tgt)]];
+  }
+  var mine = S.smm.filter(function (r) { return r.d.slice(0, 7) === m; });
+  var dates = {};
+  mine.forEach(function (r) { dates[r.d] = 1; });
+  var lines = [['Days logged', n0(Object.keys(dates).length)], ['Reach logged', n0(sumField(mine, 'rc'))],
+    ['Engagements', n0(mine.reduce(function (a, r) { return a + engagement(r); }, 0))]];
+  var change = 0, seen = false;
+  SOCIAL_PLATFORMS.forEach(function (p) {
+    var all = S.smm.filter(function (r) { return r.p === p && r.f != null && !r.bad; });
+    var inM = all.filter(function (r) { return r.d.slice(0, 7) === m; });
+    if (!inM.length) return;
+    var before = all.filter(function (r) { return r.d < inM[0].d; });
+    var start = before.length ? before[before.length - 1].f : inM[0].f;
+    change += inM[inM.length - 1].f - start; seen = true;
+  });
+  lines.push(['Net new followers', seen ? (change > 0 ? '+' : '') + change : '—']);
+  return lines;
+}
+
+function ratingClass(v) { return v >= 4 ? 'ok' : v >= 3 ? '' : 'bad'; }
+
+function renderEvals() {
+  var months = evMonths();
+  if (!S.evMonth || months.indexOf(S.evMonth) < 0) S.evMonth = months[months.length - 1];
+  $('evMonth').innerHTML = months.map(function (m) { return '<option value="' + m + '"' + (m === S.evMonth ? ' selected' : '') + '>' + monthLabel(m) + '</option>'; }).join('');
+  var m = S.evMonth, current = m === new Date().toISOString().slice(0, 7);
+  var author = can('evaluate');
+  $('evSub').textContent = (author ? 'Your monthly review of each person you supervise.' : 'Read-only: only MGP writes evaluations.') +
+    ' Visible to MGP and Admin only.';
+
+  var recs = PEOPLE.map(function (p) { return S.evals[evKey(m, p.name)]; });
+  var submitted = recs.filter(function (r) { return r && r.status === 'submitted'; });
+  var drafts = recs.filter(function (r) { return r && r.status === 'draft'; });
+  var avgs = submitted.map(evAverage).filter(function (v) { return v != null; });
+  $('evKpis').innerHTML =
+    kpi('To review', n0(PEOPLE.length - submitted.length), 'of ' + PEOPLE.length + ' people', 'var(--amber)') +
+    kpi('Submitted', n0(submitted.length), monthLabel(m) + (current ? ' · month in progress' : ''), 'var(--green)') +
+    kpi('In draft', n0(drafts.length), 'saved, not submitted', 'var(--blue)') +
+    kpi('Team average', avgs.length ? (avgs.reduce(function (a, b) { return a + b; }, 0) / avgs.length).toFixed(1) + ' / 5' : '—', 'submitted reviews only', 'var(--violet)');
+
+  $('evCards').innerHTML = PEOPLE.map(function (p, i) {
+    var rec = recs[i], avg = evAverage(rec), state = rec ? rec.status : 'none';
+    var chip = state === 'submitted' ? '<span class="chip st-done"><i></i>Submitted</span>'
+      : state === 'draft' ? '<span class="chip st-prog"><i></i>Draft</span>'
+      : '<span class="chip st-new"><i></i>Not started</span>';
+    var btn = author ? (state === 'submitted' ? 'View' : state === 'draft' ? 'Continue' : 'Evaluate') : (rec ? 'View' : '');
+    return '<div class="tgcard evcard"><h3><span class="av sm">' + p.name.charAt(0) + '</span>' + esc(p.name) +
+      '<span class="who">' + esc(p.role) + '</span></h3>' +
+      snapshot(p, m).map(function (l) { return line(l[0], l[1]); }).join('') +
+      '<div class="evfoot">' + chip + (avg != null ? '<b class="' + ratingClass(avg) + '">' + avg.toFixed(1) + ' / 5</b>' : '') +
+      (btn ? '<button class="btn sm' + (author && state !== 'submitted' ? ' primary' : '') + '" data-ev="' + i + '">' + btn + '</button>' : '') + '</div></div>';
+  }).join('');
+  var bs = $('evCards').querySelectorAll('button[data-ev]');
+  for (var i = 0; i < bs.length; i++) bs[i].onclick = function () { openEval(PEOPLE[+this.dataset.ev], S.evMonth); };
+
+  // History: average rating per person per month.
+  var hist = '<thead><tr><th>Person</th>' + months.map(function (mm) { return '<th class="num">' + monthLabel(mm) + '</th>'; }).join('') + '</tr></thead><tbody>';
+  PEOPLE.forEach(function (p) {
+    hist += '<tr><td class="tight"><b>' + esc(p.name) + '</b><span class="sub">' + esc(p.role) + '</span></td>' +
+      months.map(function (mm) {
+        var rec = S.evals[evKey(mm, p.name)], avg = evAverage(rec);
+        if (!rec) return '<td class="num"><span class="note">—</span></td>';
+        return '<td class="num ' + ratingClass(avg || 0) + '">' + (avg != null ? avg.toFixed(1) : '—') +
+          (rec.status === 'draft' ? '<span class="sub">draft</span>' : '') + '</td>';
+      }).join('') + '</tr>';
+  });
+  $('evHistory').innerHTML = hist + '</tbody>';
+}
+
+function openEval(person, month) {
+  var key = evKey(month, person.name), rec = S.evals[key];
+  S.evDraft = rec ? JSON.parse(JSON.stringify(rec)) : { month: month, subject: person.name, dir: 'down', evaluator: 'MGP', ratings: {}, text: {}, status: 'draft' };
+  S.evPerson = person;
+  paintEval();
+  $('evModal').classList.add('on');
+}
+
+function paintEval() {
+  var d = S.evDraft, p = S.evPerson;
+  var locked = !can('evaluate') || d.status === 'submitted';
+  $('evTitle').textContent = p.name + ' · ' + monthLabel(d.month);
+  var html = '<div class="evsnap"><div class="subhead">What the numbers say <span class="note">' + monthLabel(d.month) + '</span></div><div class="evlines">' +
+    snapshot(p, d.month).map(function (l) { return line(l[0], l[1]); }).join('') + '</div></div>';
+  criteriaFor(p).forEach(function (c) {
+    var val = d.ratings[c.key] || 0;
+    html += '<div class="rrow"><div class="rl"><b>' + esc(c.label) + '</b><span class="note">' + esc(c.hint) + '</span></div>' +
+      '<div class="rbtns" data-k="' + c.key + '">';
+    for (var v = 1; v <= 5; v++)
+      html += '<button type="button" class="rb' + (val === v ? ' on' : '') + '" data-v="' + v + '" title="' + SCALE[v - 1] + '"' + (locked ? ' disabled' : '') + '>' + v + '</button>';
+    html += '</div><span class="rtxt">' + (val ? SCALE[val - 1] : '') + '</span></div>';
+  });
+  [['strengths', 'What went well'], ['improve', 'What to improve'], ['goals', 'Goals for next month']].forEach(function (f) {
+    html += '<label class="fld wide"><span>' + f[1] + '</span><textarea class="evtext" data-t="' + f[0] + '" rows="3"' + (locked ? ' disabled' : '') + '>' + esc(d.text[f[0]] || '') + '</textarea></label>';
+  });
+  $('evBody').innerHTML = html;
+
+  var avg = evAverage(d);
+  $('evAvg').innerHTML = avg != null ? 'Overall <b class="' + ratingClass(avg) + '">' + avg.toFixed(1) + ' / 5</b>' : '';
+  $('evDraft').style.display = locked ? 'none' : '';
+  $('evSubmit').style.display = locked ? 'none' : '';
+  $('evReopen').style.display = can('evaluate') && d.status === 'submitted' ? '' : 'none';
+  $('evMsg').textContent = d.status === 'submitted' ? 'Submitted' + (d.at ? ' on ' + d.at : '') + ' by ' + (d.evaluator || 'MGP') + '.'
+    : !can('evaluate') ? 'Admin can read evaluations but only MGP writes them.' : (d.at ? 'Draft saved ' + d.at + '.' : '');
+
+  var rb = $('evBody').querySelectorAll('.rb');
+  for (var i = 0; i < rb.length; i++) {
+    rb[i].onclick = function () {
+      S.evDraft.ratings[this.parentNode.dataset.k] = +this.dataset.v;
+      paintEval();
+    };
+  }
+  var tx = $('evBody').querySelectorAll('.evtext');
+  for (var j = 0; j < tx.length; j++) tx[j].oninput = function () { S.evDraft.text[this.dataset.t] = this.value; };
+}
+
+function saveEval(status) {
+  var d = S.evDraft, p = S.evPerson;
+  if (status === 'submitted') {
+    var missing = criteriaFor(p).filter(function (c) { return !d.ratings[c.key]; });
+    if (missing.length) { $('evMsg').textContent = 'Rate every criterion before submitting — missing: ' + missing.map(function (c) { return c.label; }).join(', ') + '.'; return; }
+  }
+  d.status = status; d.evaluator = ROLES[S.role].name; d.at = stamp().at;
+  S.evals[evKey(d.month, d.subject, d.dir)] = d;
+  store('gr-evals', S.evals);
+  $('evModal').classList.remove('on');
+  renderEvals();
+}
+
+function reopenEval() {
+  S.evDraft.status = 'draft';
+  S.evals[evKey(S.evDraft.month, S.evDraft.subject, S.evDraft.dir)] = S.evDraft;
+  store('gr-evals', S.evals);
+  paintEval();
+  renderEvals();
+}
+
+function exportEvals() {
+  var cols = ['month', 'subject', 'evaluator', 'status', 'overall'].concat(CRITERIA.map(function (c) { return c.key; }), ['followup', 'leadquality', 'consistency', 'strengths', 'improve', 'goals', 'saved']);
+  var lines = [cols.join(',')];
+  Object.keys(S.evals).sort().forEach(function (k) {
+    var r = S.evals[k], avg = evAverage(r);
+    var vals = [r.month, r.subject, r.evaluator, r.status, avg != null ? avg.toFixed(2) : ''].concat(
+      CRITERIA.map(function (c) { return r.ratings[c.key] || ''; }),
+      ['followup', 'leadquality', 'consistency'].map(function (x) { return r.ratings[x] || ''; }),
+      [r.text.strengths || '', r.text.improve || '', r.text.goals || '', r.at || '']);
+    lines.push(vals.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(','));
+  });
+  var blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'evaluations.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+function setupAdmin() {
+  $('edX').onclick = $('edCancel').onclick = function () { $('editModal').classList.remove('on'); };
+  $('edSave').onclick = function () { saveEdit(false); };
+  $('edRevert').onclick = function () { saveEdit(true); };
+  $('dayX').onclick = $('dayCancel').onclick = function () { $('dayModal').classList.remove('on'); };
+  $('daySave').onclick = saveDay;
+  $('btnDay').onclick = openDay;
+  $('evX').onclick = $('evClose').onclick = function () { $('evModal').classList.remove('on'); };
+  $('evDraft').onclick = function () { saveEval('draft'); };
+  $('evSubmit').onclick = function () { saveEval('submitted'); };
+  $('evReopen').onclick = reopenEval;
+  $('evMonth').onchange = function () { S.evMonth = this.value; renderEvals(); };
+  $('evExport').onclick = exportEvals;
+  $('mgClear').onclick = clearChanges;
 }
 
 // ---------------------------------------------------------------- shell
@@ -1197,6 +1801,7 @@ var USES_CONTRACTOR = { overview: 1, performance: 1, analytics: 1, log: 1, pipel
 function show(page) {
   S.page = page;
   $('selC').style.visibility = USES_CONTRACTOR[page] ? '' : 'hidden';
+  $('filters').style.display = (page === 'evals' || page === 'manage') ? 'none' : '';
   var tabs = document.querySelectorAll('#tabs button'), i;
   for (i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.p === page);
   var panels = document.querySelectorAll('.panel');
@@ -1206,32 +1811,24 @@ function show(page) {
 
 function render() {
   if (!S.sum) return;
+  $('btnPaste').style.display = can('edit') ? '' : 'none';
+  $('btnDay').style.display = can('edit') ? '' : 'none';
   if (S.page === 'overview') renderOverview();
   else if (S.page === 'leadgen') renderLeadGen();
   else if (S.page === 'social') renderSocial();
   else if (S.page === 'performance') renderPerformance();
   else if (S.page === 'analytics') renderAnalytics();
+  else if (S.page === 'evals') renderEvals();
+  else if (S.page === 'manage') renderManage();
   else if (S.page === 'log') renderLog();
   else if (S.page === 'pipeline') renderPipeline();
   else if (S.page === 'data') renderData();
 }
 
 function boot() {
-  try { S.local = JSON.parse(localStorage.getItem('gr-local-rows') || '[]'); } catch (e) { S.local = []; }
-
-  var theme = null;
-  try { theme = localStorage.getItem('gr-theme'); } catch (e) { /* ignore */ }
-  if (theme) document.documentElement.dataset.theme = theme;
-  $('btnTheme').onclick = function () {
-    var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('gr-theme', next); } catch (e) { /* ignore */ }
-  };
-
-  var tabs = document.querySelectorAll('#tabs button');
-  for (var i = 0; i < tabs.length; i++) {
-    tabs[i].onclick = function () { S.logLimit = 200; show(this.dataset.p); };
-  }
+  loadChanges();
+  setupShell();
+  setupAdmin();
 
   $('selC').onchange = function () { S.c = this.value; S.logLimit = 200; fillLogFilters(); render(); };
   $('selM').onchange = function () { S.m = this.value; S.logLimit = 200; render(); };
@@ -1249,8 +1846,10 @@ function boot() {
     fetch('data/quality.json').then(function (r) { return r.json(); }),
     fetch('data/smm.json').then(function (r) { return r.json(); }).catch(function () { return []; })
   ]).then(function (res) {
-    S.sum = res[0]; S.quality = res[1]; S.smm = res[2];
-    markSuspect(S.smm);
+    S.sum = res[0]; S.quality = res[1]; S.smmBase = res[2];
+    S.base = { facts: S.sum.facts, daily: S.sum.daily, weekly: S.sum.weekly };
+    rebuildAdjusted();
+    mergeSocial();
     $('genAt').textContent = (S.sum.meta.generated || '').replace('T', ' ');
 
     var present = Object.keys(S.sum.meta.contractors).sort();

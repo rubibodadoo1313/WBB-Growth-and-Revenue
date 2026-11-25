@@ -104,33 +104,51 @@ week is **derived from the date**, so that class of disagreement cannot happen.
 
 Every repair is reported on the **Data** page. Nothing is silently dropped.
 
-## Roles
+## Roles and permissions
 
-- **Rey** — lead generation. Sources jobs and clients into the lead tracker.
-- **Apple, Dansh** — sales. Pitch and follow up the leads under the contractors
-  they look after.
-- **MGP** — leads the team, supervises sales and sometimes pitches herself.
-  Her own pitches are not recorded anywhere yet.
-- **Noe** — brand and social media. Logs Meta insights daily.
+- **Rey** — lead generation. **Apple, Dansh** — sales. **Noe** — brand and social.
+- **MGP** — leads the team, sees every dashboard, **edits data**, and writes the
+  monthly **Evaluations** of the four people she supervises.
+- **Admin** — sees everything, edits data and manages settings, and can read
+  (not write) evaluations.
 
-`OWNERS` in `app.js` maps each sales person to contractors. **That mapping is an
-assumption** (Apple → HFC, MAP as before; Dansh → AB, KPK because Rey no longer
-pitches). Change the codes there when the team confirms it; nothing else moves.
+`ROLES` in `app.js` is the permission table (`edit`, `manage`, `evaluate`). The
+**Preview as** switch in the sidebar picks a role. **It is not security**:
+anyone can flip it. It shows what each role sees, and the table is what real
+sign-in rules get written from. Apple, Dansh, Rey and Noe get their own roles
+when sign-in exists.
+
+What MGP and Admin can change (all saved in this browser, laid over the
+imported data, stamped with who and when, and undoable):
+
+- **Pitch Log → Edit**: status, follow-up date, notes. Figures everywhere
+  recompute from the change. **Paste rows** adds pitches the same way.
+- **Social → Log a day**: one platform, one day. Blanks stay blank.
+- **Manage**: monthly targets, and which contractor sits with Apple or Dansh
+  (`OWNERS` is only the starting assumption: Apple → HFC, MAP; Dansh → AB, KPK).
+  Manage also lists every saved change and can remove them all.
+
+### Evaluations
+
+One record per **month + person + direction**: five shared criteria plus one
+specific to the role (follow-up discipline, lead quality, content
+consistency), rated 1–5, three free-text boxes, draft or submitted. The data
+for that person and month is shown beside the form. Submitted reviews lock;
+MGP can reopen them. Export CSV downloads everything. When the team reviews MGP
+the same records are used with direction `up`.
 
 Contractors are a filter, never a page of their own, so DCA and PNL cannot
 render as empty scorecards.
 
-Monthly targets live in `TARGETS` in `app.js`, taken from the old Weekly
-Overview sheets: 400 pitches, 50 responded, 150 warm, 15 calls, 2 closed, per
-contractor per month. They predate the new roles and disagree with the KPI
-document; treat them as placeholders.
+Monthly targets (`TARGETS`) are the old sheets' placeholders: 400 pitches, 50
+responded, 150 warm, 15 calls, 2 closed per contractor per month. They disagree
+with the KPI document and predate the new roles.
 
 ## Not built yet
 
-- Sign-in and per-role visibility, and recording who entered each row
-- Writing to a server — Paste rows currently saves to `localStorage` only, and
-  those rows are drawn with a green edge so they are never confused with
-  imported data
+- Sign-in, real per-role enforcement, and a server. Until then every edit and
+  every evaluation lives in one browser and is not shared or backed up
+- Rey, Apple, Dansh and Noe views, and the team-reviews-MGP form
 - MGP's own outreach and the DCA / PNL logs (no data source yet)
 - Posts published (the social sheet has no column for it)
 - Dated assignments, so history stays correct if a contractor changes hands

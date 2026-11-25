@@ -79,3 +79,92 @@ td .sub{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
 td.num .bad,.num.bad{color:var(--red)}
 .tgrid.team{grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
 .tgrid.team .tgcard h3{flex-wrap:wrap}
+
+/* ---------------------------------------------------------------- sidebar shell
+   A floating rounded sidebar beside the content, as in the Operations app. */
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);gap:20px;padding:16px;min-height:100vh;align-items:start}
+.side{position:sticky;top:16px;height:calc(100vh - 32px);display:flex;flex-direction:column;gap:12px;
+  background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 14px;box-shadow:var(--shadow);overflow-y:auto}
+.sbrand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);padding:2px 4px 4px}
+.sbrand .logo{height:40px;width:auto}
+.sbrand b{display:block;font-family:var(--display);font-size:14px;font-weight:700;letter-spacing:-.3px;line-height:1.15}
+.sbrand span{font-size:10.5px;color:var(--muted);font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+.ucard{display:flex;align-items:center;gap:11px;background:var(--soft);border-radius:12px;padding:10px 12px}
+.ucard .av{width:38px;height:38px;border-radius:99px;background:var(--orange-tint);color:var(--orange);border:1px solid var(--orange-line);
+  display:grid;place-items:center;font-family:var(--display);font-weight:700;flex-shrink:0}
+.ucard .ut b{display:block;font-size:14px;line-height:1.2}
+.ucard .ut span{font-size:12px;color:var(--muted)}
+.asrole{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.asrole select{font-size:13px;text-transform:none;letter-spacing:0;width:100%}
+.snav{display:flex;flex-direction:column;gap:2px;flex:1 0 auto}
+.snav .sec{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:14px 12px 5px}
+.snav button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;
+  font-size:14px;font-weight:600;color:var(--ink-2);transition:.15s}
+.snav button svg{width:19px;height:19px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:var(--muted)}
+.snav button:hover{background:var(--soft)}
+.snav button.on{background:var(--orange-tint);color:var(--orange)}
+.snav button.on svg{color:var(--orange)}
+.sfoot{border-top:1px solid var(--line);padding-top:12px;display:flex;align-items:center;gap:10px}
+.acct{flex:1;min-width:0}
+.acct b{display:block;font-size:13px}
+.acct span{display:block;font-size:11.5px;color:var(--muted);line-height:1.35}
+.themeseg{display:flex;gap:2px;background:var(--soft);padding:3px;border-radius:10px;flex-shrink:0}
+.themeseg button{width:30px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--muted)}
+.themeseg button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.themeseg button.on{background:var(--card);color:var(--orange);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+
+.content{min-width:0}
+.content .wrap{max-width:1280px;padding:0 4px}
+.content main{padding:6px 0 60px}
+.filters{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+.mnav{display:flex;align-items:center;gap:6px}
+.mnav select{min-width:150px;text-align:center;font-weight:600}
+.mnav .btn{padding:7px 12px;font-size:16px;line-height:1}
+.mobbar{display:none}
+.scrim{display:none}
+
+@media(max-width:960px){
+  .shell{grid-template-columns:minmax(0,1fr);padding:0;gap:0}
+  .side{position:fixed;left:0;top:0;bottom:0;height:auto;width:290px;max-width:86vw;z-index:150;border-radius:0 18px 18px 0;
+    transform:translateX(-105%);transition:transform .22s ease}
+  .side.open{transform:none}
+  .scrim.on{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:140}
+  .mobbar{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:60}
+  .mobbar b{font-family:var(--display);font-size:15px}
+  .content .wrap{padding:0 16px}
+}
+
+/* modals sit over the whole viewport and scroll inside themselves */
+/* base.css also defines .modal as a dialog box (max-width 600); here it is the full-screen overlay */
+.modal{position:fixed;overflow-y:auto;width:auto;max-width:none;border-radius:0;box-shadow:none;animation:none}
+.modal .mbody.wide{max-width:860px}
+
+/* form fields */
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.fld{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
+.fld.wide{grid-column:1/-1}
+.fld .f,.fld select{width:100%}
+textarea.evtext{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--input-soft);outline:none;resize:vertical;line-height:1.55;font-size:13.5px;color:var(--ink)}
+textarea.evtext:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgba(201,74,39,.14)}
+textarea.evtext:disabled,.f:disabled{opacity:.7;cursor:not-allowed}
+.themed-small{font-size:12px}
+
+/* evaluations */
+.av.sm{width:26px;height:26px;border-radius:99px;background:var(--orange-tint);color:var(--orange);display:inline-grid;place-items:center;font-size:12px;border:1px solid var(--orange-line)}
+.evfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.evfoot b{margin-left:auto;font-variant-numeric:tabular-nums}
+.evfoot .btn{margin-left:auto}
+.evfoot b + .btn{margin-left:0}
+.evsnap{background:var(--soft);border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.evlines{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));column-gap:28px}
+.rrow{display:grid;grid-template-columns:minmax(180px,1fr) auto minmax(120px,160px);align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--row-line)}
+.rrow .rl b{display:block;font-size:13.5px}
+.rbtns{display:flex;gap:6px}
+.rb{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:700;color:var(--muted);transition:.15s}
+.rb:hover:not(:disabled){border-color:var(--orange);color:var(--orange)}
+.rb.on{background:var(--orange);border-color:var(--orange);color:#fff}
+.rb:disabled{cursor:default}
+.rtxt{font-size:12px;color:var(--muted)}
+.evBody .fld{margin-top:14px}
+#evBody .fld{margin-top:14px}
+@media(max-width:700px){.rrow{grid-template-columns:1fr}.rtxt{min-height:0}}
