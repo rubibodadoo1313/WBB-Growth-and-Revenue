@@ -1,0 +1,182 @@
+/* Everything that talks to the database lives here, so the pages in app.js
+   never see a query. Every function either returns the shape the pages already
+   used (the old JSON files) or throws; none of them swallow an error. */
+
+'use strict';
+
+var sb = null;
+
+function initClient() {
+  sb = window.supabase.createClient(GR_CONFIG.url, GR_CONFIG.key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  });
+}
+
+async function ok(result) {
+  if (result.error) throw result.error;
+  return result.data;
+}
+
+// The API returns at most 1,000 rows a call, so big tables come in pages.
+async function fetchAll(makeQuery) {
+  var out = [], from = 0, step = 1000, page;
+  for (;;) {
+    page = await ok(await makeQuery().range(from, from + step - 1));
+    out = out.concat(page);
+    if (page.length < step) return out;
+    from += step;
+  }
+}
+
+var NAMES = {};
+function nameOf(id) { return (id && NAMES[id]) || 'someone'; }
+
+// ---- people, assignments, targets
+
+async function dbPeople() {
+  return ok(await sb.from('gr_profiles').select('id,display_name,role,active').order('display_name'));
+}
+
+// Who currently looks after each contractor, as { AB: 'Dansh', ... }.
+async function dbOwners() {
+  var rows = await ok(await sb.from('gr_assignments')
+    .select('contractor_code,person_id,kind,starts_on,ends_on').eq('kind', 'owner').order('starts_on'));
+  var today = new Date().toISOString().slice(0, 10), out = {};
+  rows.forEach(function (r) {
+    if (r.starts_on <= today && (!r.ends_on || r.ends_on >= today)) out[r.contractor_code] = nameOf(r.person_id);
+  });
+  return out;
+}
+
+async function dbTargets() {
+  var rows = await ok(await sb.from('gr_targets').select('metric,value,starts_on').order('starts_on'));
+  var today = new Date().toISOString().slice(0, 10), out = {};
+  rows.forEach(function (r) { if (r.starts_on <= today) out[r.metric] = r.value; });
+  return out;
+}
+
+// ---- dashboard figures
+
+async function dbSummary() { return ok(await sb.rpc('gr_dashboard_summary')); }
+
+async function dbQuality() {
+  var row = await ok(await sb.from('gr_import_stats').select('value').eq('key', 'quality').maybeSingle());
+  return row ? row.value : null;
+}
+
+// ---- pitches
+
+var PITCH_COLS = 'id,contractor_code,pitched_on,date_inferred,platform,status,company,role_title,email,' +
+  'contact_name,link,notes,follow_up_on,lead_id,updated_by,updated_at';
+
+function mapPitch(x) {
+  return {
+    id: x.id, c: x.contractor_code, d: x.pitched_on, inf: x.date_inferred ? 1 : 0, p: x.platform,
+    s: x.status, co: x.company, r: x.role_title, e: x.email, n: x.contact_name, l: x.link,
+    nt: x.notes, fu: x.follow_up_on, li: x.lead_id,
+    ed: x.updated_by ? { by: nameOf(x.updated_by), at: (x.updated_at || '').slice(0, 16).replace('T', ' ') } : null
+  };
+}
+
+async function dbPitches(code) {
+  var rows = await fetchAll(function () {
+    return sb.from('gr_pitches').select(PITCH_COLS).eq('contractor_code', code)
+      .order('pitched_on', { ascending: false }).order('id', { ascending: false });
+  });
+  return rows.map(mapPitch);
+}
+
+async function dbPitchHistory(id) {
+  var rows = await ok(await sb.from('gr_pitch_events').select('from_status,to_status,by_user,at')
+    .eq('pitch_id', id).order('at', { ascending: false }).limit(6));
+  return rows.map(function (e) {
+    return (e.from_status || 'no status') + ' → ' + (e.to_status || 'no status') + ' · ' + nameOf(e.by_user) +
+      ' · ' + (e.at || '').slice(0, 16).replace('T', ' ');
+  });
+}
+
+async function dbUpdatePitch(id, fields) {
+  var rows = await ok(await sb.from('gr_pitches').update(fields).eq('id', id).select('id'));
+  if (!rows.length) throw new Error('The database did not accept that change. You may not be allowed to edit this pitch.');
+}
+
+async function dbInsertPitches(rows) {
+  await ok(await sb.from('gr_pitches').insert(rows));
+}
+
+// ---- leads
+
+async function dbLeads() {
+  return fetchAll(function () {
+    return sb.from('gr_lead_overview').select('id,d,inf,p,co,r,l,cp,np,nc,bo').order('d').order('id');
+  });
+}
+
+// ---- social
+
+var SOCIAL_MAP = { followers: 'f', new_followers: 'nf', impressions: 'im', reach: 'rc', profile_visits: 'pv',
+  likes: 'lk', comments: 'cm', shares: 'sh', saves: 'sv', link_clicks: 'lc', content_views: 'cv', stories_views: 'st' };
+
+async function dbSocial() {
+  var rows = await fetchAll(function () {
+    return sb.from('gr_social_daily').select('*').order('day').order('platform');
+  });
+  return rows.map(function (x) {
+    var out = { d: x.day, p: x.platform };
+    Object.keys(SOCIAL_MAP).forEach(function (col) { out[SOCIAL_MAP[col]] = x[col] == null ? null : Number(x[col]); });
+    return out;
+  });
+}
+
+async function dbSaveSocial(day, platform, fields) {
+  var row = { day: day, platform: platform };
+  Object.keys(fields).forEach(function (col) { row[col] = fields[col]; });
+  await ok(await sb.from('gr_social_daily').upsert(row, { onConflict: 'day,platform' }));
+}
+
+// ---- targets and owners
+
+async function dbSaveTarget(metric, value) {
+  var first = new Date().toISOString().slice(0, 8) + '01';
+  await ok(await sb.from('gr_targets').upsert({ metric: metric, value: value, starts_on: first }, { onConflict: 'metric,starts_on' }));
+}
+
+// Move a contractor to another person: close the old assignment, open a new
+// one, so who looked after it last month is still on record.
+async function dbSetOwner(code, personName) {
+  var person = (S.people || []).filter(function (p) { return p.display_name.toLowerCase() === personName.toLowerCase(); })[0];
+  if (!person) throw new Error(personName + ' has no account yet, so the contractor cannot be assigned to them.');
+  var today = new Date().toISOString().slice(0, 10);
+  var open = await ok(await sb.from('gr_assignments').select('id,person_id,starts_on')
+    .eq('contractor_code', code).eq('kind', 'owner').is('ends_on', null));
+  if (open.some(function (a) { return a.person_id === person.id; })) return;
+  for (var i = 0; i < open.length; i++) {
+    var end = open[i].starts_on >= today ? open[i].starts_on : today;
+    await ok(await sb.from('gr_assignments').update({ ends_on: end }).eq('id', open[i].id));
+  }
+  await ok(await sb.from('gr_assignments').insert({ contractor_code: code, person_id: person.id, kind: 'owner', starts_on: today }));
+}
+
+// ---- evaluations
+
+async function dbEvals() {
+  var rows = await ok(await sb.from('gr_evaluations').select('*'));
+  var out = {};
+  rows.forEach(function (r) {
+    var month = r.month.slice(0, 7), subject = nameOf(r.subject_id);
+    out[month + '|' + subject + '|' + r.direction] = {
+      id: r.id, month: month, subject: subject, subjectId: r.subject_id, dir: r.direction,
+      evaluator: nameOf(r.evaluator_id), ratings: r.ratings || {}, text: r.comments || {},
+      status: r.status, at: (r.updated_at || '').slice(0, 16).replace('T', ' ')
+    };
+  });
+  return out;
+}
+
+async function dbSaveEval(rec, subjectId, evaluatorId) {
+  await ok(await sb.from('gr_evaluations').upsert({
+    month: rec.month + '-01', subject_id: subjectId, evaluator_id: evaluatorId, direction: rec.dir || 'down',
+    ratings: rec.ratings, comments: rec.text, status: rec.status,
+    submitted_at: rec.status === 'submitted' ? new Date().toISOString() : null
+  }, { onConflict: 'month,subject_id,evaluator_id,direction' }));
+}

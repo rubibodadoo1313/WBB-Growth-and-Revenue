@@ -1,6 +1,6 @@
 """Load the imported Growth & Revenue data into Supabase.
 
-Reads the JSON that tools/import_sheets.py wrote to site/data/ and inserts it
+Reads the JSON that tools/import_sheets.py wrote to data-local/ and inserts it
 into the gr_ tables. Run the importer first, then this.
 
 It only ever ADDS. A row that is already in the database (same job link for a
@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from import_sheets import link_key                      # noqa: E402
 
 PROJECT_URL = os.environ.get("SUPABASE_URL", "https://uajmxaptkmtwjrerfjcw.supabase.co")
-DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site", "data")
+DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data-local")
 BATCH = 1000
 
 
@@ -163,6 +163,7 @@ def main():
     stats = [
         {"key": "workbooks", "value": summary["meta"]["workbooks"]},
         {"key": "lead_logged", "value": summary["lead_logged"]},
+        {"key": "quality", "value": load("quality.json")},
     ]
     db.request("POST", "gr_import_stats?on_conflict=key", stats,
                prefer="resolution=merge-duplicates,return=minimal")

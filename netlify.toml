@@ -10,7 +10,10 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "geolocation=(), microphone=(), camera=()"
 
+# Only this page, the pinned sign-in library, Google Fonts and this project's own
+# database may be loaded or contacted. Nothing else can receive data from the page.
 [[headers]]
-  for = "/data/*"
+  for = "/*"
   [headers.values]
-    Cache-Control = "public, max-age=300"
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://uajmxaptkmtwjrerfjcw.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"

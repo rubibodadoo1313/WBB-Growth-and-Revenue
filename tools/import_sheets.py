@@ -17,7 +17,11 @@ account credentials and personal details; it is deliberately never touched,
 so none of it can reach the website or the repository.
 
 Usage:
-    python tools/import_sheets.py <folder-with-the-zip-exports> [site/data]
+    python tools/import_sheets.py <folder-with-the-zip-exports> [output-folder]
+
+The default output folder is data-local/ (git-ignored, and deliberately outside
+site/ so it can never be published). tools/push_to_supabase.py loads it into the
+database.
 """
 
 import sys
@@ -670,5 +674,5 @@ if __name__ == "__main__":
         raise SystemExit(1)
     src = sys.argv[1]
     dst = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site", "data")
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data-local")
     build(src, dst)
