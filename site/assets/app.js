@@ -9,25 +9,25 @@
 
 // ---------------------------------------------------------------- reference
 
-// Who does what. Rey sources leads; Apple and Dansh pitch them under the
-// contractors they look after; MGP supervises and pitches occasionally; Noe
+// Who does what. Rey sources leads; Apple and a temporary stand-in for Dansh
+// (who has left) pitch them under the contractors they look after; MGP supervises and pitches occasionally; Noe
 // runs the social channels. Contractors are a filter, never a page of their
 // own, so DCA and PNL cannot render as empty scorecards next to the tracked
 // four.
 //
 // ASSUMED, NOT CONFIRMED: which contractor sits with Apple and which with
-// Dansh. HFC and MAP were Apple's before the roles changed; AB and KPK were
-// Rey's and have been given to Dansh because Rey now only sources leads. Edit
+// the stand-in. HFC and MAP were Apple's before the roles changed; AB and KPK were
+// Dansh's and are held by "Temporary Dansh" until a permanent person is named. Edit
 // the codes here the moment the team says otherwise - nothing else changes.
 var OWNERS = {
   Apple: { role: 'Sales', codes: ['HFC', 'MAP'] },
-  Dansh: { role: 'Sales', codes: ['AB', 'KPK'] }
+  'Temporary Dansh': { role: 'Sales', codes: ['AB', 'KPK'] }
 };
 var SALES_CODES = ['AB', 'HFC', 'KPK', 'MAP'];
 
 var CONTRACTORS = {
-  AB:  { name: 'AB',  manager: 'Dansh', tracked: true },
-  KPK: { name: 'KPK', manager: 'Dansh', tracked: true },
+  AB:  { name: 'AB',  manager: 'Temporary Dansh', tracked: true },
+  KPK: { name: 'KPK', manager: 'Temporary Dansh', tracked: true },
   HFC: { name: 'HFC', manager: 'Apple', tracked: true },
   MAP: { name: 'MAP', manager: 'Apple', tracked: true },
   DCA: { name: 'DCA', manager: 'MGP',   tracked: false },
@@ -439,7 +439,7 @@ function teamCards() {
       ['Reached sales', pct1(lt.pitched, lt.n)],
       ['Produced a reply', pct1(lt.replied, lt.pitched) + ' <span class="note">of pitched</span>']
     ]) +
-    salesCard('Apple') + salesCard('Dansh') +
+    salesCard('Apple') + salesCard('Temporary Dansh') +
     teamCard('MGP', 'Leader · supervises sales', [
       ['Team pitches', n0(all.outreach)],
       ['Team replies', pct1(all.responded, all.outreach)],

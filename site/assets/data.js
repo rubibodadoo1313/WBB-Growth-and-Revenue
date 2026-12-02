@@ -37,7 +37,7 @@ async function dbPeople() {
   return ok(await sb.from('gr_profiles').select('id,display_name,role,active').order('display_name'));
 }
 
-// Who currently looks after each contractor, as { AB: 'Dansh', ... }.
+// Who currently looks after each contractor, as { AB: 'Temporary Dansh', ... }.
 async function dbOwners() {
   var rows = await ok(await sb.from('gr_assignments')
     .select('contractor_code,person_id,kind,starts_on,ends_on').eq('kind', 'owner').order('starts_on'));
