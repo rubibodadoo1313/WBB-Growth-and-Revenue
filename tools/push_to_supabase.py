@@ -29,7 +29,7 @@ import urllib.request
 import urllib.error
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from import_sheets import link_key                      # noqa: E402
+from linkkey import link_key                            # noqa: E402
 
 PROJECT_URL = os.environ.get("SUPABASE_URL", "https://uajmxaptkmtwjrerfjcw.supabase.co")
 DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data-local")

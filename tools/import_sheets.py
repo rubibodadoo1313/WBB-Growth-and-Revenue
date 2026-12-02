@@ -35,6 +35,7 @@ import tempfile
 import collections
 
 from openpyxl import load_workbook
+from linkkey import link_key  # noqa: E402  (shared with push_to_supabase.py)
 
 # ---------------------------------------------------------------- normalising
 
@@ -219,22 +220,6 @@ def gather_workbooks(source):
 
 
 # ---------------------------------------------------------------- link keys
-
-def link_key(url):
-    """Reduce a job-post URL to something two different spellings share."""
-    if not url:
-        return None
-    u = str(url).strip().lower()
-    if "onlinejobs" in u:
-        u = re.sub(r"[#?].*$", "", u)
-    m = re.search(r"currentjobid=(\d+)", u)
-    if m:
-        return "li:" + m.group(1)
-    m = re.search(r"/jobs/view/(?:[^/]*-)?(\d{6,})", u)
-    if m:
-        return "li:" + m.group(1)
-    return re.sub(r"https?://(www\.)?", "", u).rstrip("/") or None
-
 
 # ---------------------------------------------------------------- sales log
 
