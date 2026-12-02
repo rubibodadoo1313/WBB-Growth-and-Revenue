@@ -74,15 +74,23 @@ var S = {
   c: 'ALL', m: 'ALL', page: 'overview', logLimit: 200, leadLimit: 100
 };
 
+// The contractors this person may see: all four for admin and MGP, only their
+// own for a sales person (the database enforces the same thing).
+function visibleCodes() {
+  if (can('seeAll')) return SALES_CODES;
+  var mine = S.user && OWNERS[S.user.name];
+  return mine ? mine.codes.slice() : [];
+}
+
 // The contractor picker also holds the two sales people, so a value is either
 // 'ALL', a person ('P:Apple') or a contractor code.
 function codes() {
-  if (S.c === 'ALL') return SALES_CODES;
+  if (S.c === 'ALL') return visibleCodes();
   if (S.c.indexOf('P:') === 0) return OWNERS[S.c.slice(2)].codes;
   return [S.c];
 }
 function scopeLabel() {
-  if (S.c === 'ALL') return 'All four contractors';
+  if (S.c === 'ALL') return can('seeAll') ? 'All four contractors' : 'Your contractors: ' + visibleCodes().join(' + ');
   if (S.c.indexOf('P:') === 0) {
     var p = S.c.slice(2);
     return p + ' · ' + OWNERS[p].codes.join(' + ');
@@ -314,22 +322,25 @@ function teamCard(name, role, lines, note) {
 function renderOverview() {
   var rows = facts(), t = totals(rows), lt = leadTotals(leadFacts());
   var cl = closedSplit(rows);
+  var staff = can('seeAll');
   var solid = monthsInData();
   var span = S.m === 'ALL'
     ? (solid.length ? monthLabel(solid[0]) + ' – ' + monthLabel(solid[solid.length - 1]) : '—')
     : monthLabel(S.m);
   $('ovHello').textContent = 'Hello, ' + S.user.name;
-  $('ovSub').textContent = greeting() + ' · ' + scopeLabel() + ' · ' + span + ' · ' + n0(t.outreach) + ' pitches · ' +
-    n0(lt.n) + ' leads sourced (leads are not split by contractor)';
+  $('ovSub').textContent = greeting() + ' · ' + scopeLabel() + ' · ' + span + ' · ' + n0(t.outreach) + ' pitches' +
+    (staff ? ' · ' + n0(lt.n) + ' leads sourced (leads are not split by contractor)' : '');
 
   var perLead = lt.pitched ? (lt.pitches / lt.pitched).toFixed(1) : null;
-  $('ovKpis').innerHTML =
-    kpi('Leads sourced', n0(lt.n), 'Rey · ' + pct1(lt.pitched, lt.n) + ' reached sales') +
-    kpi('Pitches', n0(t.outreach), perLead && S.c === 'ALL' ? perLead + ' per lead pitched' : 'lead × contractor', 'var(--slate)') +
+  $('ovKpis').innerHTML = (staff
+    ? kpi('Leads sourced', n0(lt.n), 'Rey · ' + pct1(lt.pitched, lt.n) + ' reached sales') +
+      kpi('Pitches', n0(t.outreach), perLead && S.c === 'ALL' ? perLead + ' per lead pitched' : 'lead × contractor', 'var(--slate)')
+    : kpi('Pitches', n0(t.outreach), 'across ' + codes().join(' + '), 'var(--slate)') +
+      kpi('Lost', n0(t.lost), pct1(t.lost, t.outreach) + ' of pitches', 'var(--red)')) +
     kpi('Responded', n0(t.responded), pct1(t.responded, t.outreach) + ' of pitches', 'var(--blue)') +
     kpi('Warm leads', n0(t.warm), pct1(t.warm, t.outreach) + ' of pitches', 'var(--violet)') +
     kpi('Discovery calls', n0(t.calls), pct1(t.calls, t.warm) + ' of warm', 'var(--amber)') +
-    kpi('Closed', n0(t.closed), cl.traced + ' from lead gen · ' + cl.untraced + ' not traced', 'var(--green)');
+    kpi('Closed', n0(t.closed), staff ? cl.traced + ' from lead gen · ' + cl.untraced + ' not traced' : pct1(t.closed, t.outreach) + ' of pitches', 'var(--green)');
 
   var months = solid.filter(function (m) { return S.m === 'ALL' || m === S.m; });
   var labels = months.map(monthLabel);
@@ -346,7 +357,7 @@ function renderOverview() {
       })
     };
   });
-  series.push({
+  if (staff) series.push({
     name: 'Leads sourced', color: 'var(--ink-2)', dash: true,
     values: months.map(function (m) {
       var n = 0;
@@ -354,7 +365,7 @@ function renderOverview() {
       return n;
     })
   });
-  $('ovTrend').innerHTML = months.length ? lineChart(series, labels, { label: 'Pitches and leads by month' }) : '<div class="empty">No data</div>';
+  $('ovTrend').innerHTML = months.length ? lineChart(series, labels, { label: staff ? 'Pitches and leads by month' : 'Pitches by month' }) : '<div class="empty">No data</div>';
   $('ovTrendNote').textContent = months.length + ' months';
 
   $('ovFunnel').innerHTML =
@@ -366,7 +377,7 @@ function renderOverview() {
       { label: 'Discovery call', value: t.calls, color: 'var(--orange)', note: pct1(t.calls, t.outreach) },
       { label: 'Closed', value: t.closed, color: 'var(--green)', note: pct1(t.closed, t.outreach) }
     ], { max: t.outreach }) +
-    '<div class="subhead" style="margin-top:14px">Leads <span class="note">each lead counted once, by its best result</span></div>' +
+    (staff ? '<div class="subhead" style="margin-top:14px">Leads <span class="note">each lead counted once, by its best result</span></div>' +
     metricRows([
       { label: 'Sourced', value: lt.n, color: 'var(--slate)' },
       { label: 'Pitched', value: lt.pitched, color: 'var(--slate)', note: pct1(lt.pitched, lt.n) },
@@ -375,9 +386,10 @@ function renderOverview() {
       { label: 'Discovery call', value: lt.calls, color: 'var(--orange)', note: pct1(lt.calls, lt.n) },
       { label: 'Closed', value: lt.closed, color: 'var(--green)', note: pct1(lt.closed, lt.n) }
     ], { max: lt.n }) +
-    '<p class="note" style="margin-top:10px">Leads are grouped by the month they were sourced, pitches by the month they were sent, so a month filter can make the two columns look unrelated.</p>';
+    '<p class="note" style="margin-top:10px">Leads are grouped by the month they were sourced, pitches by the month they were sent, so a month filter can make the two columns look unrelated.</p>' : '');
 
-  $('ovTeam').innerHTML = teamCards();
+  $('ovTeamCard').style.display = staff ? '' : 'none';
+  if (staff) $('ovTeam').innerHTML = teamCards();
 
   var statusItems = Object.keys(t.byStatus).sort(function (a, b) { return t.byStatus[b] - t.byStatus[a]; })
     .map(function (k) { return { label: k, value: t.byStatus[k], color: SCOLOR[k] || 'var(--slate)' }; });
@@ -982,13 +994,15 @@ function renderLog() {
       '<td class="tight"><span class="chip" style="color:' + (SCOLOR[r.s] || 'var(--muted)') + '"><i></i>' + esc(r.s || 'Unspecified') + '</span></td>' +
       '<td class="tight">' + (r.loc ? '<span class="note">added here</span>' : r.li != null ? '<span class="chip">from lead gen</span>' : '<span class="note">untraced</span>') + '</td>' +
       '<td>' + (r.e ? esc(r.e) : '<span class="note">—</span>') + '</td>' +
-      (can('edit') ? '<td class="tight"><button class="btn sm" data-i="' + i + '">Edit</button>' +
+      (can('edit') ? '<td class="tight"><button class="btn sm" data-i="' + i + '">Edit</button> <button class="btn sm danger" data-del="' + i + '">Delete</button>' +
         (r.ed ? '<span class="sub">edited by ' + esc(r.ed.by) + '</span>' : '') + '</td>' : '') + '</tr>';
   }
   $('logTable').innerHTML = shown.length ? html + '</tbody>'
     : '<tbody><tr><td class="empty">Nothing matches those filters</td></tr></tbody>';
   var eb = $('logTable').querySelectorAll('button[data-i]');
   for (var q = 0; q < eb.length; q++) eb[q].onclick = function () { openEdit(S.shownRows[+this.dataset.i]); };
+  var db = $('logTable').querySelectorAll('button[data-del]');
+  for (var w = 0; w < db.length; w++) db[w].onclick = function () { deletePitch(S.shownRows[+this.dataset.del]); };
   $('logMore').style.display = rows.length > S.logLimit ? '' : 'none';
   $('logMore').textContent = 'Show more (' + n0(rows.length - S.logLimit) + ' hidden)';
 }
@@ -1202,12 +1216,20 @@ function setupPaste() {
 
 // What each signed-in role may do in the browser. The database enforces the
 // same rules whatever this table says, so a hand-edited page gains nothing:
-// the buttons simply fail. Only admin and MGP have dashboards so far; Apple,
+// the buttons simply fail. Admin, MGP and sales people have dashboards so far;
 // Rey and Noe get theirs next, and until then sign-in tells them so.
 var ROLES = {
-  admin: { id: 'admin', label: 'Administrator', edit: true, manage: true, evaluate: false },
-  mgp:   { id: 'mgp',   label: 'Leader · supervisor', edit: true, manage: true, evaluate: true }
+  admin: { id: 'admin', label: 'Administrator', edit: true, manage: true, evaluate: false, seeAll: true },
+  mgp:   { id: 'mgp',   label: 'Leader · supervisor', edit: true, manage: true, evaluate: true, seeAll: true },
+  // A sales person works only their own contractors: the pitch pages, nothing else.
+  sales: { id: 'sales', label: 'Sales', edit: true, manage: false, evaluate: false, seeAll: false,
+           pages: ['overview', 'performance', 'analytics', 'pipeline', 'log'] }
 };
+
+function pageAllowed(id) {
+  var r = ROLES[S.role];
+  return !r || !r.pages || r.pages.indexOf(id) >= 0;
+}
 
 function can(action) { return !!(ROLES[S.role] && ROLES[S.role][action]); }
 
@@ -1248,8 +1270,9 @@ var NAV = [
 function buildNav() {
   var html = '';
   NAV.forEach(function (group) {
+    if (!group.items.some(function (it) { return pageAllowed(it[0]); })) return;
     html += '<div class="sec">' + group.sec + '</div>';
-    group.items.forEach(function (it) {
+    group.items.filter(function (it) { return pageAllowed(it[0]); }).forEach(function (it) {
       html += '<button data-p="' + it[0] + '"' + (S.page === it[0] ? ' class="on"' : '') + '>' +
         '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[it[2]] + '</svg><span>' + it[1] + '</span></button>';
     });
@@ -1351,6 +1374,11 @@ async function enter(user) {
     S.user = { id: user.id, email: user.email, name: prof.display_name, role: prof.role };
     S.role = prof.role;
     await loadAll();
+    if (!can('seeAll') && !visibleCodes().length) {
+      showView('blocked', 'No contractors are assigned to you yet. Ask the admin to assign them.');
+      return;
+    }
+    buildNav();
     afterLoad();
     showView('app');
   } catch (e) {
@@ -1366,20 +1394,25 @@ function bindPeople() {
 }
 
 async function loadAll() {
+  var staff = can('seeAll');
   S.people = await dbPeople();
   NAMES = {};
   S.people.forEach(function (p) { NAMES[p.id] = p.display_name; });
   bindPeople();
-  var res = await Promise.all([dbOwners(), dbTargets(), dbSummary(), dbQuality(), dbSocial(), dbEvals()]);
+  // A sales person never needs the social log, evaluations or the import report.
+  var res = await Promise.all([dbOwners(), dbTargets(), dbSummary(),
+    staff ? dbQuality() : Promise.resolve(null), staff ? dbSocial() : Promise.resolve([]),
+    staff ? dbEvals() : Promise.resolve({})]);
   applyOwners(res[0]);
   Object.keys(res[1]).forEach(function (k) { TARGETS[k] = res[1][k]; });
   S.sum = res[2]; S.quality = res[3] || emptyQuality(); S.smmBase = res[4]; S.evals = res[5];
-  S.logs = {}; S.leads = null; S.c = 'ALL'; S.m = 'ALL';
+  S.logs = {}; S.leads = null; S.c = 'ALL'; S.m = 'ALL'; S.page = 'overview';
   mergeSocial();
 }
 
 function afterLoad() {
   $('genAt').textContent = S.quality.generated ? S.quality.generated.replace('T', ' ') : 'never: nothing has been loaded into the database yet';
+  if (!can('seeAll')) $('preview').textContent = 'You are looking at your own contractors (' + visibleCodes().join(' + ') + '). Changes you make here are saved and record who made them.';
   $('uAv').textContent = S.user.name.charAt(0);
   $('uName').textContent = S.user.name;
   $('uRole').textContent = ROLES[S.role].label;
@@ -1455,6 +1488,7 @@ function renderManage() {
     };
   }
 
+  renderDeleted();
   $('mgAccounts').innerHTML = S.people.map(function (p) {
     return line(p.display_name + (p.active ? '' : ' (inactive)'), ROLE_NAMES[p.role] || p.role);
   }).join('') || '<p class="note">No accounts yet.</p>';
@@ -1465,12 +1499,14 @@ var ROLE_NAMES = { admin: 'Administrator', mgp: 'Leader', sales: 'Sales', leadge
 function fillContractorSelect() {
   var cur = S.c, present = Object.keys(S.sum.meta.contractors || {}).sort();
   if (!present.length) present = SALES_CODES;
-  $('selC').innerHTML = '<option value="ALL">All contractors</option>' +
-    Object.keys(OWNERS).map(function (p) {
+  var staff = can('seeAll');
+  if (!staff) present = present.filter(function (c) { return visibleCodes().indexOf(c) >= 0; });
+  $('selC').innerHTML = '<option value="ALL">' + (staff ? 'All contractors' : 'All my contractors') + '</option>' +
+    (staff ? Object.keys(OWNERS).map(function (p) {
       return '<option value="P:' + p + '">' + p + ' · ' + (OWNERS[p].codes.join(' + ') || 'none') + '</option>';
-    }).join('') +
+    }).join('') : '') +
     present.map(function (c) {
-      return '<option value="' + c + '">' + c + ' · ' + (CONTRACTORS[c] ? CONTRACTORS[c].manager : '?') + '</option>';
+      return '<option value="' + c + '">' + c + (staff ? ' · ' + (CONTRACTORS[c] ? CONTRACTORS[c].manager : '?') : '') + '</option>';
     }).join('');
   $('selC').value = cur;
   if (!$('selC').value) { S.c = 'ALL'; $('selC').value = 'ALL'; }
@@ -1529,6 +1565,54 @@ async function saveEdit() {
   row.ed = { by: S.user.name, at: new Date().toISOString().slice(0, 16).replace('T', ' ') };
   $('editModal').classList.remove('on');
   await refreshSummary();
+}
+
+// ---- delete a pitch (hidden, never destroyed)
+
+var toastTimer = null;
+function toast(message, actionLabel, action) {
+  var box = $('toast');
+  box.innerHTML = '<span>' + esc(message) + '</span>' + (actionLabel ? '<button id="toastAct">' + esc(actionLabel) + '</button>' : '');
+  box.classList.add('on');
+  if (actionLabel) $('toastAct').onclick = function () { box.classList.remove('on'); action(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { box.classList.remove('on'); }, 9000);
+}
+
+async function deletePitch(row) {
+  var what = (row.co || 'No company') + ' · ' + (row.r || 'no role') + ' · ' + row.c + ' · ' + row.d;
+  if (!window.confirm('Delete this pitch?\n\n' + what + '\n\nIt disappears from every figure and list. MGP or Admin can restore it from Manage.')) return;
+  try { await dbSetDeleted(row.id, true); }
+  catch (e) { toast('Could not delete it: ' + (e.message || e)); return; }
+  var list = S.logs[row.c];
+  if (list && list.indexOf(row) >= 0) list.splice(list.indexOf(row), 1);
+  await refreshSummary();
+  toast('Pitch deleted.', 'Undo', async function () {
+    try { await dbSetDeleted(row.id, false); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
+    delete S.logs[row.c];
+    await refreshSummary();
+  });
+}
+
+function renderDeleted() {
+  if (!can('manage')) return;
+  dbDeletedPitches().then(function (rows) {
+    $('mgDeleted').innerHTML = rows.length ? rows.map(function (r) {
+      return '<div class="tline"><span>' + esc(r.company || 'No company') + ' · ' + esc(r.role_title || 'no role') + ' · ' + esc(r.contractor_code) +
+        ' <span class="note">deleted by ' + esc(nameOf(r.deleted_by)) + ' on ' + esc((r.deleted_at || '').slice(0, 10)) + '</span></span>' +
+        '<button class="btn sm" data-restore="' + r.id + '">Restore</button></div>';
+    }).join('') : '<p class="note">Nothing has been deleted.</p>';
+    var bs = $('mgDeleted').querySelectorAll('button[data-restore]');
+    for (var i = 0; i < bs.length; i++) {
+      bs[i].onclick = async function () {
+        try { await dbSetDeleted(+this.dataset.restore, false); }
+        catch (e) { $('mgMsg').textContent = 'Could not restore it: ' + (e.message || e); return; }
+        S.logs = {};
+        $('mgMsg').textContent = 'Pitch restored. It is back in every figure.';
+        await refreshSummary();
+      };
+    }
+  }).catch(function (e) { $('mgDeleted').textContent = 'Could not load: ' + (e.message || e); });
 }
 
 // ---- log a social day
@@ -1841,6 +1925,7 @@ function setupAdmin() {
 var USES_CONTRACTOR = { overview: 1, performance: 1, analytics: 1, log: 1, pipeline: 1 };
 
 function show(page) {
+  if (!pageAllowed(page)) page = 'overview';
   S.page = page;
   $('selC').style.visibility = USES_CONTRACTOR[page] ? '' : 'hidden';
   $('filters').style.display = (page === 'evals' || page === 'manage') ? 'none' : '';

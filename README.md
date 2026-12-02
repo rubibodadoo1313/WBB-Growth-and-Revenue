@@ -38,7 +38,7 @@ functions are in `supabase/migrations/`, applied in order.
 |---|---|
 | admin | everything; reads (never writes) evaluations |
 | mgp | reads everything, edits pitches/leads/social/targets/assignments, writes evaluations |
-| sales | leads, and pitches under their own contractors (dashboard not built yet) |
+| sales | their own contractors only: Overview, Sales, Analytics, Pipeline and Pitch Log, with edit, add and delete. Delete hides a pitch (MGP or Admin can restore it from Manage); nothing is destroyed. |
 | leadgen | leads (dashboard not built yet) |
 | smm | the social log (dashboard not built yet) |
 
@@ -186,7 +186,7 @@ with the KPI document and predate the new roles.
 
 ## Not built yet
 
-- Dashboards for Apple, Rey and Noe (they can sign in, and are told theirs is coming)
+- Dashboards for Rey and Noe (they can sign in, and are told theirs is coming)
 - The team-reviews-MGP form
 - MGP's own outreach and the DCA / PNL logs (no data source yet)
 - Posts published (the social sheet has no column for it)

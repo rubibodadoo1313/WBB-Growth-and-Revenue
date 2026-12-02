@@ -86,7 +86,7 @@
         <div id="ovFunnel"></div>
       </div>
     </div>
-    <div class="card" style="margin-top:16px">
+    <div class="card" style="margin-top:16px" id="ovTeamCard">
       <h2>The team <span class="n">Follows the month picker</span></h2>
       <div class="tgrid team" id="ovTeam"></div>
     </div>
@@ -104,7 +104,7 @@
 
   <section class="panel" id="p-performance">
     <div class="phead">
-      <div><h1>Sales</h1><p>Apple and Temporary Dansh: pitches against target, per contractor. Replaces Monthly Overview, Weekly Overview and Weekly Breakdown.</p></div>
+      <div><h1>Sales</h1><p>Pitches against target, per contractor. Replaces Monthly Overview, Weekly Overview and Weekly Breakdown.</p></div>
     </div>
     <div class="grid g4" id="perfKpis"></div>
     <div class="card" style="margin-top:16px">
@@ -242,6 +242,11 @@
         <h2>Contractor owners <span class="n">Who pitches under each</span></h2>
         <div class="fgrid" id="mgOwners"></div>
       </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Deleted pitches <span class="n">Most recent 30</span></h2>
+      <div id="mgDeleted"></div>
+      <p class="note" style="margin-top:12px">Deleting a pitch only hides it. Restore it here and it returns to every figure.</p>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>Accounts <span class="n">Read-only</span></h2>
@@ -404,6 +409,8 @@
     </div>
   </div>
 </div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="assets/config.js"></script>

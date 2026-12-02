@@ -80,7 +80,7 @@ function mapPitch(x) {
 
 async function dbPitches(code) {
   var rows = await fetchAll(function () {
-    return sb.from('gr_pitches').select(PITCH_COLS).eq('contractor_code', code)
+    return sb.from('gr_pitches').select(PITCH_COLS).eq('contractor_code', code).is('deleted_at', null)
       .order('pitched_on', { ascending: false }).order('id', { ascending: false });
   });
   return rows.map(mapPitch);
@@ -179,4 +179,16 @@ async function dbSaveEval(rec, subjectId, evaluatorId) {
     ratings: rec.ratings, comments: rec.text, status: rec.status,
     submitted_at: rec.status === 'submitted' ? new Date().toISOString() : null
   }, { onConflict: 'month,subject_id,evaluator_id,direction' }));
+}
+
+// Deleting hides a pitch from every figure; it can be restored. Who deleted it
+// is stamped by the database, not sent from here.
+async function dbSetDeleted(id, deleted) {
+  await dbUpdatePitch(id, { deleted_at: deleted ? new Date().toISOString() : null });
+}
+
+async function dbDeletedPitches() {
+  return ok(await sb.from('gr_pitches')
+    .select('id,contractor_code,pitched_on,company,role_title,status,deleted_at,deleted_by')
+    .not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(30));
 }

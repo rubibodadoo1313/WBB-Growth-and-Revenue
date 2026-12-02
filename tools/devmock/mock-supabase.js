@@ -16,10 +16,12 @@
     { id: 'u-admin', display_name: 'Admin', role: 'admin', active: true },
     { id: 'u-mgp', display_name: 'MGP', role: 'mgp', active: true },
     { id: 'u-apple', display_name: 'Apple', role: 'sales', active: true },
+    { id: 'u-dansh', display_name: 'Temporary Dansh', role: 'sales', active: true },
     { id: 'u-rey', display_name: 'Rey', role: 'leadgen', active: true },
     { id: 'u-noe', display_name: 'Noe', role: 'smm', active: true }
   ];
-  var ME = { admin: 'u-admin', mgp: 'u-mgp', apple: 'u-apple', none: 'u-stranger', signedout: null }[who];
+  var ME = { admin: 'u-admin', mgp: 'u-mgp', apple: 'u-apple', dansh: 'u-dansh', none: 'u-stranger', signedout: null }[who];
+  var MINE = { 'u-apple': ['HFC', 'MAP'], 'u-dansh': ['AB', 'KPK'] }[ME] || null;   // a sales person sees only these
 
   var SOCIAL_COLS = { f: 'followers', nf: 'new_followers', im: 'impressions', rc: 'reach', pv: 'profile_visits',
     lk: 'likes', cm: 'comments', sh: 'shares', sv: 'saves', lc: 'link_clicks', cv: 'content_views', st: 'stories_views' };
@@ -35,7 +37,8 @@
     var codes = ['AB', 'HFC', 'KPK', 'MAP'];
     return Promise.all([getJson('summary.json'), getJson('quality.json'), getJson('smm.json')]).then(function (r) {
       var out = {
-        gr_profiles: PEOPLE.slice(), gr_assignments: [], gr_targets: [], gr_pitch_events: [], gr_evaluations: [],
+        gr_profiles: PEOPLE.slice(), gr_targets: [],
+        gr_assignments: [['HFC', 'u-apple'], ['MAP', 'u-apple'], ['AB', 'u-dansh'], ['KPK', 'u-dansh']].map(function (a) { return { contractor_code: a[0], person_id: a[1], kind: 'owner', starts_on: '2026-06-01', ends_on: null }; }), gr_pitch_events: [], gr_evaluations: [],
         gr_pitches: [], gr_social_daily: [], gr_lead_overview: [], gr_import_stats: []
       };
       out.summary = r[0];
@@ -82,6 +85,7 @@
   P.is = function (c, v) { this.filters.push(function (r) { return (r[c] == null) === (v === null); }); return this; };
   P.order = function (c, o) { this.orders.push([c, !(o && o.ascending === false)]); return this; };
   P.range = function (a, b) { this.from_ = a; this.to_ = b; return this; };
+  P.not = function (c, op, v) { this.filters.push(function (r) { return (r[c] == null) !== (v === null); }); return this; };
   P.limit = function (n) { this.lim = n; return this; };
   P.maybeSingle = function () { this.single = true; return this; };
   P.update = function (p) { this.op = 'update'; this.payload = p; return this; };
@@ -106,7 +110,10 @@
         if (hit) Object.assign(hit, p); else rows.push(Object.assign({ id: nextId++ }, p));
         return { data: null, error: null };
       }
-      hit = rows.filter(function (r) { return q.filters.every(function (f) { return f(r); }); });
+      hit = rows.filter(function (r) {
+        if (q.table === 'gr_pitches' && MINE && MINE.indexOf(r.contractor_code) < 0) return false;   // the database's own rule
+        return q.filters.every(function (f) { return f(r); });
+      });
       if (q.op === 'update') {
         hit.forEach(function (r) {
           Object.keys(q.payload).forEach(function (k) {
@@ -134,7 +141,16 @@
     from: function (t) { return new Query(t); },
     rpc: function (name) {
       return load().then(function (d) {
-        if (name === 'gr_dashboard_summary') return { data: d.summary, error: null };
+        if (name === 'gr_dashboard_summary') {
+          if (!MINE) return { data: d.summary, error: null };
+          var sum = JSON.parse(JSON.stringify(d.summary)), keep = function (x) { return MINE.indexOf(x.c) >= 0; };
+          sum.facts = sum.facts.filter(keep); sum.daily = sum.daily.filter(keep); sum.weekly = sum.weekly.filter(keep);
+          var live = d.gr_pitches.filter(function (r) { return MINE.indexOf(r.contractor_code) >= 0 && r.deleted_at == null; }).length;
+          sum.meta.contractors = {}; MINE.forEach(function (c) { sum.meta.contractors[c] = sum.facts.filter(function (f) { return f.c === c; }).reduce(function (a, f) { return a + f.n; }, 0); });
+          sum.meta.rows = live || sum.facts.reduce(function (a, f) { return a + f.n; }, 0);
+          sum.lfacts = []; sum.lead_daily = []; sum.lead_fan = {}; sum.lead_logged = []; sum.meta.leads = 0;
+          return { data: sum, error: null };
+        }
         return { data: null, error: { message: 'unknown rpc ' + name } };
       });
     },
