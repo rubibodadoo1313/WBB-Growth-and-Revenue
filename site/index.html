@@ -177,6 +177,7 @@
       <h2>Leads <span class="n" id="lgCount"></span></h2>
       <div class="toolbar" style="margin-bottom:12px">
         <input class="f" id="lgQ" placeholder="Search company, role, platform…" style="min-width:240px">
+        <button class="btn primary sm" id="btnLead">Add a lead</button>
         <select class="f" id="lgView">
           <option value="all">All leads</option>
           <option value="unpitched">Never pitched</option>
@@ -201,6 +202,10 @@
     <div class="card" style="margin-top:16px">
       <h2>By month and platform</h2>
       <div class="tablewrap"><table id="smTable"></table></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Daily log <span class="n" id="smLogNote"></span></h2>
+      <div class="tablewrap"><table id="smLog"></table></div>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>What can and cannot be trusted</h2>
@@ -244,9 +249,9 @@
       </div>
     </div>
     <div class="card" style="margin-top:16px">
-      <h2>Deleted pitches <span class="n">Most recent 30</span></h2>
+      <h2>Deleted <span class="n">Pitches, leads and social days, newest first</span></h2>
       <div id="mgDeleted"></div>
-      <p class="note" style="margin-top:12px">Deleting a pitch only hides it. Restore it here and it returns to every figure.</p>
+      <p class="note" style="margin-top:12px">Deleting only hides a row. Restore it here and it returns to every figure.</p>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>Accounts <span class="n">Read-only</span></h2>
@@ -373,6 +378,30 @@
       <span class="note" id="pwMsg"></span><span style="flex:1"></span>
       <button class="btn" id="pwCancel">Cancel</button>
       <button class="btn primary" id="pwSave">Change password</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="leadModal">
+  <div class="mbody">
+    <div class="mhead"><b id="lmTitle">Add a lead</b><button class="btn ghost sm" id="lmX" aria-label="Close">✕</button></div>
+    <div style="padding:18px">
+      <div class="fgrid">
+        <label class="fld"><span>Date sourced</span><input class="f" type="date" id="lmDate"></label>
+        <label class="fld"><span>Platform</span><select class="f" id="lmPlat"></select></label>
+        <label class="fld"><span>Company</span><input class="f" id="lmCo" autocomplete="off"></label>
+        <label class="fld"><span>Job title / role</span><input class="f" id="lmRole" autocomplete="off"></label>
+        <label class="fld wide"><span>Job post link</span><input class="f" id="lmLink" type="url" placeholder="https://…" autocomplete="off"></label>
+        <label class="fld"><span>Compensation / budget</span><input class="f" id="lmComp" autocomplete="off"></label>
+        <label class="fld"><span>Contact name</span><input class="f" id="lmName" autocomplete="off"></label>
+        <label class="fld"><span>Contact email</span><input class="f" id="lmEmail" type="email" autocomplete="off"></label>
+      </div>
+      <p class="note" style="margin-top:12px">The job link is what ties a lead to the pitches made from it, and the same link cannot be added twice.</p>
+    </div>
+    <div class="mfoot">
+      <span class="note" id="lmMsg"></span><span style="flex:1"></span>
+      <button class="btn" id="lmCancel">Cancel</button>
+      <button class="btn primary" id="lmSave">Save lead</button>
     </div>
   </div>
 </div>

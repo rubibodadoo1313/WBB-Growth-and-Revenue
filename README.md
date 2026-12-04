@@ -39,10 +39,10 @@ functions are in `supabase/migrations/`, applied in order.
 | admin | everything; reads (never writes) evaluations |
 | mgp | reads everything, edits pitches/leads/social/targets/assignments, writes evaluations |
 | sales | their own contractors only: Overview, Sales, Analytics, Pipeline and Pitch Log, with edit, add and delete. Delete hides a pitch (MGP or Admin can restore it from Manage); nothing is destroyed. |
-| leadgen | leads (dashboard not built yet) |
-| smm | the social log (dashboard not built yet) |
+| leadgen | Lead Gen page only: his leads and how they did, with add, edit and delete (a job link can't be added twice). Never sees individual pitches. |
+| smm | Social page only: the daily log, with add, edit and delete |
 
-Nobody can read an evaluation written about themselves.
+Nobody can read an evaluation written about themselves. Deleting anything (a pitch, a lead, a social day) only hides it; MGP or Admin restore it from Manage. Pitches added on the site are tied to their lead automatically by job link, the same rule the importer uses (`tools/linkkey.py` and `gr_link_key()` in the database agree on all imported rows).
 
 **Accounts.** A person may sign in if their address is on the company domain
 (the operations project's existing rule) or in `gr_allowed_emails`. To add one:
@@ -186,7 +186,6 @@ with the KPI document and predate the new roles.
 
 ## Not built yet
 
-- Dashboards for Rey and Noe (they can sign in, and are told theirs is coming)
 - The team-reviews-MGP form
 - MGP's own outreach and the DCA / PNL logs (no data source yet)
 - Posts published (the social sheet has no column for it)

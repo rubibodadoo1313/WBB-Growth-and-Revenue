@@ -593,7 +593,8 @@ function renderLeadTable() {
   $('lgCount').textContent = n0(rows.length) + ' leads';
   var shown = rows.slice(0, S.leadLimit);
   var html = '<thead><tr><th>Sourced</th><th>Company</th><th>Role</th><th>Platform</th><th>Compensation</th>' +
-    '<th class="num">Pitched under</th><th>Best result</th></tr></thead><tbody>';
+    '<th class="num">Pitched under</th><th>Best result</th>' + (can('editLeads') ? '<th></th>' : '') + '</tr></thead><tbody>';
+  S.shownLeads = shown;
   shown.forEach(function (l) {
     html += '<tr><td class="tight">' + esc(l.d) + (l.inf ? '<span class="sub">inferred</span>' : '') + '</td>' +
       '<td>' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
@@ -602,9 +603,14 @@ function renderLeadTable() {
       '<td class="tight">' + esc(l.p || '—') + '</td>' +
       '<td class="tight">' + (l.cp ? esc(l.cp.slice(0, 28)) : '<span class="note">—</span>') + '</td>' +
       '<td class="num">' + (l.np ? l.nc + (l.nc === 1 ? ' contractor' : ' contractors') : '<span class="bad">never</span>') + '</td>' +
-      '<td class="tight">' + (l.bo ? '<span class="chip" style="color:' + (SCOLOR[l.bo] || 'var(--muted)') + '"><i></i>' + esc(l.bo) + '</span>' : '<span class="note">—</span>') + '</td></tr>';
+      '<td class="tight">' + (l.bo ? '<span class="chip" style="color:' + (SCOLOR[l.bo] || 'var(--muted)') + '"><i></i>' + esc(l.bo) + '</span>' : '<span class="note">—</span>') + '</td>' +
+      (can('editLeads') ? '<td class="tight"><button class="btn sm" data-le="' + shown.indexOf(l) + '">Edit</button> <button class="btn sm danger" data-ld="' + shown.indexOf(l) + '">Delete</button></td>' : '') + '</tr>';
   });
   $('lgTable').innerHTML = shown.length ? html + '</tbody>' : '<tbody><tr><td class="empty">No leads match</td></tr></tbody>';
+  var le = $('lgTable').querySelectorAll('button[data-le]');
+  for (var a = 0; a < le.length; a++) le[a].onclick = function () { openLead(S.shownLeads[+this.dataset.le]); };
+  var ld = $('lgTable').querySelectorAll('button[data-ld]');
+  for (var b = 0; b < ld.length; b++) ld[b].onclick = function () { deleteLead(S.shownLeads[+this.dataset.ld]); };
   $('lgMore').style.display = rows.length > S.leadLimit ? '' : 'none';
   $('lgMore').textContent = 'Show more (' + n0(rows.length - S.leadLimit) + ' hidden)';
 }
@@ -744,9 +750,11 @@ function renderSocial() {
     });
   });
   $('smTable').innerHTML = any ? th + '</tbody>' : '<tbody><tr><td class="empty">No social data for this month</td></tr></tbody>';
+  renderSocialLog(scope);
 
   // What can and cannot be trusted.
   var q = S.quality.social, total = S.smm.length || 1;
+  var blankReach = S.smm.filter(function (r) { return r.rc == null; }).length;
   var fb = S.smm.filter(function (r) { return r.p === 'Facebook'; });
   var fbBlank = fb.filter(function (r) { return r.rc == null; }).length;
   var logged = S.smm.reduce(function (a, r) { return a + (r.nf || 0); }, 0);
@@ -755,13 +763,13 @@ function renderSocial() {
     return a + (rows.length ? rows[rows.length - 1].f - rows[0].f : 0);
   }, 0);
   $('smTrust').innerHTML =
-    '<p><b>Reach is blank on ' + pct1(q.blank_reach, total) + ' of days</b> overall (Facebook ' + pct1(fbBlank, fb.length) +
+    '<p><b>Reach is blank on ' + pct1(blankReach, total) + ' of days</b> overall (Facebook ' + pct1(fbBlank, fb.length) +
     '). Totals above therefore undercount, and a month with fewer logged days looks worse than it was.</p>' +
     '<p><b>Growth is derived from the follower count itself.</b> The “New followers” column adds up to ' + n0(logged) +
     ' over the period against a net change in the counts of ' + (netChange > 0 ? '+' : '') + n0(netChange) +
     ', which is plausible if some people unfollowed, so it is shown for reference only.</p>' +
     '<p>Column names changed mid-year (<i>Impressions</i> became <i>Impressions / Interactions</i>, <i>Likes</i> became <i>Likes / Reactions</i>), so numbers from before and after May are not strictly comparable.</p>' +
-    '<p>' + n0(q.placeholder_rows_skipped) + ' pre-filled rows with a date but no platform were skipped. The sheet has no column for <b>posts published</b>, so a posts-per-week target cannot be measured at all until one is added.</p>' +
+    '<p>' + (q.placeholder_rows_skipped ? n0(q.placeholder_rows_skipped) + ' pre-filled rows with a date but no platform were skipped on import. ' : '') + 'There is no column for <b>posts published</b>, so a posts-per-week target cannot be measured until one is added.</p>' +
     '<p>The old <b>Monthly Overview</b> tab reports <b>Followers (End)</b> of 27,010 for Facebook, 4,103 for Instagram and 3,536 for LinkedIn in the August workbook. Those are the daily counts <b>added together</b> (about 21 days × 1,290), not the last day’s count, and the tab is labelled July while sitting in the August file. The Daily Log is treated as the source of truth here.</p>';
 }
 
@@ -1216,15 +1224,23 @@ function setupPaste() {
 
 // What each signed-in role may do in the browser. The database enforces the
 // same rules whatever this table says, so a hand-edited page gains nothing:
-// the buttons simply fail. Admin, MGP and sales people have dashboards so far;
-// Rey and Noe get theirs next, and until then sign-in tells them so.
+// the buttons simply fail.
 var ROLES = {
-  admin: { id: 'admin', label: 'Administrator', edit: true, manage: true, evaluate: false, seeAll: true },
-  mgp:   { id: 'mgp',   label: 'Leader · supervisor', edit: true, manage: true, evaluate: true, seeAll: true },
+  admin:   { id: 'admin', label: 'Administrator', edit: true, editLeads: true, editSocial: true, manage: true, evaluate: false, seeAll: true },
+  mgp:     { id: 'mgp', label: 'Leader · supervisor', edit: true, editLeads: true, editSocial: true, manage: true, evaluate: true, seeAll: true },
   // A sales person works only their own contractors: the pitch pages, nothing else.
-  sales: { id: 'sales', label: 'Sales', edit: true, manage: false, evaluate: false, seeAll: false,
-           pages: ['overview', 'performance', 'analytics', 'pipeline', 'log'] }
+  sales:   { id: 'sales', label: 'Sales', edit: true, seeAll: false,
+             pages: ['overview', 'performance', 'analytics', 'pipeline', 'log'] },
+  // Rey sources leads: his page, with his leads editable.
+  leadgen: { id: 'leadgen', label: 'Lead generation', editLeads: true, seeAll: false, pages: ['leadgen'] },
+  // Noe runs the social channels: the social page and its daily log.
+  smm:     { id: 'smm', label: 'Brand & social media', editSocial: true, seeAll: false, pages: ['social'] }
 };
+
+function homePage() {
+  var r = ROLES[S.role];
+  return r && r.pages ? r.pages[0] : 'overview';
+}
 
 function pageAllowed(id) {
   var r = ROLES[S.role];
@@ -1374,12 +1390,13 @@ async function enter(user) {
     S.user = { id: user.id, email: user.email, name: prof.display_name, role: prof.role };
     S.role = prof.role;
     await loadAll();
-    if (!can('seeAll') && !visibleCodes().length) {
+    if (S.role === 'sales' && !visibleCodes().length) {
       showView('blocked', 'No contractors are assigned to you yet. Ask the admin to assign them.');
       return;
     }
     buildNav();
     afterLoad();
+    show(homePage());
     showView('app');
   } catch (e) {
     showView('blocked', 'Could not load the dashboard: ' + (e.message || e));
@@ -1393,38 +1410,66 @@ function bindPeople() {
   });
 }
 
+function emptySummary() {
+  return {
+    meta: { generated: '', rows: 0, contractors: {}, first: null, last: null, workbooks: 0, leads: 0,
+      leads_first: null, leads_last: null, social_rows: 0 },
+    facts: [], daily: [], weekly: [], lfacts: [], lead_daily: [], lead_logged: [], lead_fan: {}, roles: [],
+    platform_rollup: [], funnel_order: [], dead_statuses: [], follow_up_statuses: []
+  };
+}
+
 async function loadAll() {
-  var staff = can('seeAll');
+  var staff = can('seeAll'), role = S.role;
   S.people = await dbPeople();
   NAMES = {};
   S.people.forEach(function (p) { NAMES[p.id] = p.display_name; });
   bindPeople();
-  // A sales person never needs the social log, evaluations or the import report.
-  var res = await Promise.all([dbOwners(), dbTargets(), dbSummary(),
-    staff ? dbQuality() : Promise.resolve(null), staff ? dbSocial() : Promise.resolve([]),
+  // Each role loads only what its pages use; the database would refuse the rest anyway.
+  var res = await Promise.all([dbOwners(), dbTargets(),
+    role === 'smm' ? Promise.resolve(emptySummary()) : dbSummary(),
+    staff || role === 'leadgen' ? dbQuality() : Promise.resolve(null),
+    staff || role === 'smm' ? dbSocial() : Promise.resolve([]),
     staff ? dbEvals() : Promise.resolve({})]);
   applyOwners(res[0]);
   Object.keys(res[1]).forEach(function (k) { TARGETS[k] = res[1][k]; });
   S.sum = res[2]; S.quality = res[3] || emptyQuality(); S.smmBase = res[4]; S.evals = res[5];
-  S.logs = {}; S.leads = null; S.c = 'ALL'; S.m = 'ALL'; S.page = 'overview';
+  S.logs = {}; S.leads = null; S.c = 'ALL'; S.m = 'ALL'; S.page = homePage();
   mergeSocial();
+}
+
+// Months the month picker offers, from whatever this person's pages show.
+function availableMonths() {
+  if (S.role === 'leadgen') {
+    var lm = {};
+    S.sum.lfacts.forEach(function (r) { lm[r.m] = 1; });
+    return Object.keys(lm).sort();
+  }
+  if (S.role === 'smm') {
+    var sm = {};
+    S.smm.forEach(function (r) { sm[r.d.slice(0, 7)] = 1; });
+    return Object.keys(sm).sort();
+  }
+  return monthsInData();
 }
 
 function afterLoad() {
   $('genAt').textContent = S.quality.generated ? S.quality.generated.replace('T', ' ') : 'never: nothing has been loaded into the database yet';
-  if (!can('seeAll')) $('preview').textContent = 'You are looking at your own contractors (' + visibleCodes().join(' + ') + '). Changes you make here are saved and record who made them.';
+  if (S.role === 'sales') $('preview').textContent = 'You are looking at your own contractors (' + visibleCodes().join(' + ') + '). Changes you make here are saved and record who made them.';
+  if (S.role === 'leadgen') $('preview').textContent = 'Your leads and how they did once sales pitched them. Leads you add, edit or delete are saved for everyone and record that you did it.';
+  if (S.role === 'smm') $('preview').textContent = 'The social numbers you log. Days you add, edit or delete are saved for everyone and record that you did it.';
   $('uAv').textContent = S.user.name.charAt(0);
   $('uName').textContent = S.user.name;
   $('uRole').textContent = ROLES[S.role].label;
   $('acctMail').textContent = S.user.email;
 
   $('selM').innerHTML = '<option value="ALL">All months</option>' +
-    monthsInData().map(function (m) { return '<option value="' + m + '">' + monthLabel(m) + '</option>'; }).join('');
+    availableMonths().map(function (m) { return '<option value="' + m + '">' + monthLabel(m) + '</option>'; }).join('');
   fillContractorSelect();
 }
 
 async function refreshSummary() {
-  S.sum = await dbSummary();
+  if (S.role !== 'smm') S.sum = await dbSummary();
   render();
 }
 
@@ -1596,19 +1641,22 @@ async function deletePitch(row) {
 
 function renderDeleted() {
   if (!can('manage')) return;
-  dbDeletedPitches().then(function (rows) {
-    $('mgDeleted').innerHTML = rows.length ? rows.map(function (r) {
-      return '<div class="tline"><span>' + esc(r.company || 'No company') + ' · ' + esc(r.role_title || 'no role') + ' · ' + esc(r.contractor_code) +
-        ' <span class="note">deleted by ' + esc(nameOf(r.deleted_by)) + ' on ' + esc((r.deleted_at || '').slice(0, 10)) + '</span></span>' +
-        '<button class="btn sm" data-restore="' + r.id + '">Restore</button></div>';
+  dbDeletedItems().then(function (items) {
+    S.deletedItems = items;
+    $('mgDeleted').innerHTML = items.length ? items.map(function (r, i) {
+      return '<div class="tline"><span>' + esc(r.text) +
+        ' <span class="note">deleted by ' + esc(nameOf(r.by)) + ' on ' + esc((r.at || '').slice(0, 10)) + '</span></span>' +
+        '<button class="btn sm" data-restore="' + i + '">Restore</button></div>';
     }).join('') : '<p class="note">Nothing has been deleted.</p>';
     var bs = $('mgDeleted').querySelectorAll('button[data-restore]');
     for (var i = 0; i < bs.length; i++) {
       bs[i].onclick = async function () {
-        try { await dbSetDeleted(+this.dataset.restore, false); }
+        var item = S.deletedItems[+this.dataset.restore];
+        try { await dbRestore(item); }
         catch (e) { $('mgMsg').textContent = 'Could not restore it: ' + (e.message || e); return; }
-        S.logs = {};
-        $('mgMsg').textContent = 'Pitch restored. It is back in every figure.';
+        S.logs = {}; S.leads = null;
+        if (item.kind === 'social') { S.smmBase = await dbSocial(); mergeSocial(); }
+        $('mgMsg').textContent = 'Restored. It is back in every figure.';
         await refreshSummary();
       };
     }
@@ -1621,13 +1669,19 @@ var DAY_FIELDS = [['followers', 'Followers'], ['impressions', 'Impressions'], ['
   ['likes', 'Likes / reactions'], ['comments', 'Comments'], ['shares', 'Shares'], ['saves', 'Saves'], ['link_clicks', 'Link clicks'],
   ['content_views', 'Content views']];
 
-function openDay() {
+var DAY_SHORT = { followers: 'f', impressions: 'im', reach: 'rc', profile_visits: 'pv', likes: 'lk', comments: 'cm',
+  shares: 'sh', saves: 'sv', link_clicks: 'lc', content_views: 'cv' };
+
+function openDay(row) {
   $('dayFields').innerHTML = DAY_FIELDS.map(function (f) {
-    return '<label class="fld"><span>' + f[1] + '</span><input class="f" type="number" min="0" id="dm_' + f[0] + '" placeholder="blank = leave as is"></label>';
+    var v = row ? row[DAY_SHORT[f[0]]] : null;
+    return '<label class="fld"><span>' + f[1] + '</span><input class="f" type="number" min="0" id="dm_' + f[0] + '"' +
+      (v != null ? ' value="' + v + '"' : '') + ' placeholder="blank = leave as is"></label>';
   }).join('');
-  $('dayDate').value = new Date().toISOString().slice(0, 10);
-  $('dayPlat').innerHTML = SOCIAL_PLATFORMS.map(function (p) { return '<option>' + p + '</option>'; }).join('');
-  $('dayMsg').textContent = 'Fill only what you have. Blanks are left as they are, never saved as zero.';
+  $('dayDate').value = row ? row.d : new Date().toISOString().slice(0, 10);
+  $('dayPlat').innerHTML = SOCIAL_PLATFORMS.map(function (p) { return '<option' + (row && row.p === p ? ' selected' : '') + '>' + p + '</option>'; }).join('');
+  $('dayMsg').textContent = row ? 'Editing ' + row.p + ' for ' + row.d + '. Change the numbers you need; blanks are left as they are.'
+    : 'Fill only what you have. Blanks are left as they are, never saved as zero. Logging a day that already exists updates it.';
   $('dayModal').classList.add('on');
 }
 
@@ -1652,6 +1706,99 @@ async function saveDay() {
   $('dayModal').classList.remove('on');
   mergeSocial();
   await refreshSummary();
+}
+
+// ---- leads (Rey, and staff)
+
+var LEAD_PLATFORMS = ['OLJ', 'LinkedIn', 'Indeed', 'Glassdoor', 'External', 'BossJob', 'Referral', 'Other'];
+
+function openLead(lead) {
+  S.editLead = lead || null;
+  $('lmTitle').textContent = lead ? 'Edit lead' : 'Add a lead';
+  $('lmPlat').innerHTML = LEAD_PLATFORMS.map(function (p) {
+    return '<option' + (lead && lead.p === p ? ' selected' : '') + '>' + p + '</option>';
+  }).join('') + (lead && lead.p && LEAD_PLATFORMS.indexOf(lead.p) < 0 ? '<option selected>' + esc(lead.p) + '</option>' : '');
+  $('lmDate').value = lead ? lead.d : new Date().toISOString().slice(0, 10);
+  $('lmCo').value = lead ? lead.co || '' : '';
+  $('lmRole').value = lead ? lead.r || '' : '';
+  $('lmLink').value = lead ? lead.l || '' : '';
+  $('lmComp').value = lead ? lead.cp || '' : '';
+  $('lmName').value = lead ? lead.n || '' : '';
+  $('lmEmail').value = lead ? lead.e || '' : '';
+  $('lmMsg').textContent = lead && lead.np ? 'Pitched under ' + lead.nc + ' contractor(s). Changing the job link can unlink those pitches.' : '';
+  $('leadModal').classList.add('on');
+  $('lmCo').focus();
+}
+
+async function saveLead() {
+  var f = {
+    d: $('lmDate').value, p: $('lmPlat').value, co: $('lmCo').value.trim() || null, r: $('lmRole').value.trim() || null,
+    l: $('lmLink').value.trim() || null, cp: $('lmComp').value.trim() || null, n: $('lmName').value.trim() || null,
+    e: $('lmEmail').value.trim() || null
+  };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.d)) { $('lmMsg').textContent = 'Pick the date you sourced it.'; return; }
+  if (!f.co && !f.r && !f.l) { $('lmMsg').textContent = 'Give at least a company, a role or a job link.'; return; }
+  if (!f.l) { $('lmMsg').textContent = 'Saving without a job link: this lead cannot be matched to the pitches made from it.'; }
+  $('lmSave').disabled = true;
+  try { await dbSaveLead(S.editLead ? S.editLead.id : null, f); }
+  catch (e) { $('lmSave').disabled = false; $('lmMsg').textContent = 'Could not save: ' + (e.message || e); return; }
+  $('lmSave').disabled = false;
+  $('leadModal').classList.remove('on');
+  toast(S.editLead ? 'Lead updated.' : 'Lead added.');
+  S.leads = null;
+  await refreshSummary();
+}
+
+async function deleteLead(lead) {
+  var what = (lead.co || 'No company') + ' · ' + (lead.r || 'no role') + ' · sourced ' + lead.d;
+  if (!window.confirm('Delete this lead?\n\n' + what + '\n\nIt disappears from the lead figures and this list. Pitches already made from it stay. MGP or Admin can restore it from Manage.')) return;
+  try { await dbSetLeadDeleted(lead.id, true); }
+  catch (e) { toast('Could not delete it: ' + (e.message || e)); return; }
+  S.leads = null;
+  await refreshSummary();
+  toast('Lead deleted.', 'Undo', async function () {
+    try { await dbSetLeadDeleted(lead.id, false); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
+    S.leads = null;
+    await refreshSummary();
+  });
+}
+
+// ---- the social daily log (Noe, and staff)
+
+function renderSocialLog(scope) {
+  var edit = can('editSocial');
+  var rows = scope.slice().sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : a.p < b.p ? -1 : 1; }).slice(0, 93);
+  S.shownDays = rows;
+  $('smLogNote').textContent = scope.length > rows.length ? 'latest ' + rows.length + ' of ' + scope.length + ' rows' : rows.length + ' rows';
+  var cell = function (v) { return v == null ? '<span class="note">—</span>' : n0(v); };
+  var html = '<thead><tr><th>Date</th><th>Platform</th><th class="num">Followers</th><th class="num">Reach</th><th class="num">Impressions</th>' +
+    '<th class="num">Engagements</th><th class="num">Profile visits</th><th class="num">Link clicks</th>' + (edit ? '<th></th>' : '') + '</tr></thead><tbody>';
+  rows.forEach(function (r, i) {
+    html += '<tr><td class="tight">' + esc(r.d) + '</td><td class="tight">' + esc(r.p) + '</td>' +
+      '<td class="num' + (r.bad ? ' warn' : '') + '"' + (r.bad ? ' title="Far from the days either side: probably mistyped"' : '') + '>' + cell(r.f) + '</td>' +
+      '<td class="num">' + cell(r.rc) + '</td><td class="num">' + cell(r.im) + '</td><td class="num">' + n0(engagement(r)) + '</td>' +
+      '<td class="num">' + cell(r.pv) + '</td><td class="num">' + cell(r.lc) + '</td>' +
+      (edit ? '<td class="tight"><button class="btn sm" data-de="' + i + '">Edit</button> <button class="btn sm danger" data-dd="' + i + '">Delete</button></td>' : '') + '</tr>';
+  });
+  $('smLog').innerHTML = rows.length ? html + '</tbody>' : '<tbody><tr><td class="empty">Nothing logged for this month</td></tr></tbody>';
+  var be = $('smLog').querySelectorAll('button[data-de]');
+  for (var a = 0; a < be.length; a++) be[a].onclick = function () { openDay(S.shownDays[+this.dataset.de]); };
+  var bd = $('smLog').querySelectorAll('button[data-dd]');
+  for (var b = 0; b < bd.length; b++) bd[b].onclick = function () { deleteDay(S.shownDays[+this.dataset.dd]); };
+}
+
+async function deleteDay(row) {
+  if (!window.confirm('Delete ' + row.p + ' for ' + row.d + '?\n\nIt disappears from the social figures. MGP or Admin can restore it from Manage.')) return;
+  try { await dbSetSocialDeleted(row.id, true); S.smmBase = await dbSocial(); }
+  catch (e) { toast('Could not delete it: ' + (e.message || e)); return; }
+  mergeSocial();
+  await refreshSummary();
+  toast('Day deleted.', 'Undo', async function () {
+    try { await dbSetSocialDeleted(row.id, false); S.smmBase = await dbSocial(); }
+    catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
+    mergeSocial();
+    await refreshSummary();
+  });
 }
 
 // ---------------------------------------------------------------- evaluations
@@ -1892,7 +2039,10 @@ function setupAdmin() {
   $('edSave').onclick = saveEdit;
   $('dayX').onclick = $('dayCancel').onclick = function () { $('dayModal').classList.remove('on'); };
   $('daySave').onclick = saveDay;
-  $('btnDay').onclick = openDay;
+  $('btnDay').onclick = function () { openDay(null); };
+  $('btnLead').onclick = function () { openLead(null); };
+  $('lmX').onclick = $('lmCancel').onclick = function () { $('leadModal').classList.remove('on'); };
+  $('lmSave').onclick = saveLead;
   $('evX').onclick = $('evClose').onclick = function () { $('evModal').classList.remove('on'); };
   $('evDraft').onclick = function () { saveEval('draft'); };
   $('evSubmit').onclick = function () { saveEval('submitted'); };
@@ -1925,7 +2075,7 @@ function setupAdmin() {
 var USES_CONTRACTOR = { overview: 1, performance: 1, analytics: 1, log: 1, pipeline: 1 };
 
 function show(page) {
-  if (!pageAllowed(page)) page = 'overview';
+  if (!pageAllowed(page)) page = homePage();
   S.page = page;
   $('selC').style.visibility = USES_CONTRACTOR[page] ? '' : 'hidden';
   $('filters').style.display = (page === 'evals' || page === 'manage') ? 'none' : '';
@@ -1939,7 +2089,8 @@ function show(page) {
 function render() {
   if (!S.sum) return;
   $('btnPaste').style.display = can('edit') ? '' : 'none';
-  $('btnDay').style.display = can('edit') ? '' : 'none';
+  $('btnDay').style.display = can('editSocial') ? '' : 'none';
+  $('btnLead').style.display = can('editLeads') ? '' : 'none';
   if (S.page === 'overview') renderOverview();
   else if (S.page === 'leadgen') renderLeadGen();
   else if (S.page === 'social') renderSocial();

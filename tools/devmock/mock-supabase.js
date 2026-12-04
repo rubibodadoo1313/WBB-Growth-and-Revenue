@@ -4,7 +4,7 @@
    It reads the JSON the importer wrote to data-local/ and answers the handful
    of calls data.js makes, keeping changes in memory. Choose who is signed in
    with the URL hash, e.g.  index.html#as=admin  (mgp by default; also apple,
-   none for an account with no profile, signedout for the sign-in form) and add
+   dansh, rey, noe, none for an account with no profile, signedout for the sign-in form) and add
    &empty to simulate a database nothing has been loaded into yet. */
 
 (function () {
@@ -20,7 +20,9 @@
     { id: 'u-rey', display_name: 'Rey', role: 'leadgen', active: true },
     { id: 'u-noe', display_name: 'Noe', role: 'smm', active: true }
   ];
-  var ME = { admin: 'u-admin', mgp: 'u-mgp', apple: 'u-apple', dansh: 'u-dansh', none: 'u-stranger', signedout: null }[who];
+  var ME = { admin: 'u-admin', mgp: 'u-mgp', apple: 'u-apple', dansh: 'u-dansh', rey: 'u-rey', noe: 'u-noe', none: 'u-stranger', signedout: null }[who];
+  var ROLE = ({ 'u-admin': 'admin', 'u-mgp': 'mgp', 'u-apple': 'sales', 'u-dansh': 'sales', 'u-rey': 'leadgen', 'u-noe': 'smm' })[ME];
+  var STAFF = ROLE === 'admin' || ROLE === 'mgp';
   var MINE = { 'u-apple': ['HFC', 'MAP'], 'u-dansh': ['AB', 'KPK'] }[ME] || null;   // a sales person sees only these
 
   var SOCIAL_COLS = { f: 'followers', nf: 'new_followers', im: 'impressions', rc: 'reach', pv: 'profile_visits',
@@ -39,13 +41,13 @@
       var out = {
         gr_profiles: PEOPLE.slice(), gr_targets: [],
         gr_assignments: [['HFC', 'u-apple'], ['MAP', 'u-apple'], ['AB', 'u-dansh'], ['KPK', 'u-dansh']].map(function (a) { return { contractor_code: a[0], person_id: a[1], kind: 'owner', starts_on: '2026-06-01', ends_on: null }; }), gr_pitch_events: [], gr_evaluations: [],
-        gr_pitches: [], gr_social_daily: [], gr_lead_overview: [], gr_import_stats: []
+        gr_pitches: [], gr_social_daily: [], gr_leads: [], gr_import_stats: []
       };
       out.summary = r[0];
       if (!empty) {
         out.gr_import_stats.push({ key: 'quality', value: r[1] });
         r[2].forEach(function (x) {
-          var row = { day: x.d, platform: x.p };
+          var row = { id: nextId++, day: x.d, platform: x.p, deleted_at: null };
           Object.keys(SOCIAL_COLS).forEach(function (k) { row[SOCIAL_COLS[k]] = x[k]; });
           out.gr_social_daily.push(row);
         });
@@ -55,12 +57,13 @@
         var plats = ['OLJ', 'LinkedIn', 'Indeed', 'External', 'Glassdoor'];
         for (var i = 0; i < 60; i++) {
           var day = '2026-11-' + String(1 + (i % 24)).padStart(2, '0');
-          out.gr_lead_overview.push({ id: i + 1, d: day, inf: false, p: plats[i % 5], co: 'Example Co ' + i, r: 'Role ' + (i % 7),
-            l: 'https://example.test/job/' + i, cp: i % 3 ? null : '$20 per hour', np: i % 9 ? 3 : 0, nc: i % 9 ? 3 : 0, bo: i % 9 ? 'Pitched' : null });
+          out.gr_leads.push({ id: i + 1, sourced_on: day, date_inferred: false, platform: plats[i % 5], company: 'Example Co ' + i,
+            role_title: 'Role ' + (i % 7), link: 'https://example.test/job/' + i, link_key: 'example.test/job/' + i,
+            compensation: i % 3 ? null : '$20 per hour', contact_name: null, email: null, deleted_at: null });
           codes.forEach(function (c, ci) {
             out.gr_pitches.push({ id: nextId++, contractor_code: c, pitched_on: day, date_inferred: false, platform: plats[i % 5],
               status: statuses[(i + ci) % 8], company: 'Example Co ' + i, role_title: 'Role ' + (i % 7), email: null, contact_name: null,
-              link: 'https://example.test/job/' + i, notes: null, follow_up_on: null, lead_id: i + 1, updated_by: null, updated_at: null });
+              link: 'https://example.test/job/' + i, notes: null, follow_up_on: null, lead_id: i % 9 ? i + 1 : null, updated_by: null, updated_at: null, deleted_at: null });
           });
         }
       } else {
@@ -95,13 +98,21 @@
   P.run = function () {
     var q = this;
     return load().then(function (d) {
-      var rows = d[q.table] || [], hit;
+      if (q.rpcName === 'gr_dashboard_summary') return summaryFor(d);
+      var rows = q.rpcName === 'gr_lead_rows' ? leadRows(d) : (d[q.table] || []), hit;
       if (q.op === 'insert') {
+        var made = [];
+        var clash = null;
         [].concat(q.payload).forEach(function (p) {
-          var row = Object.assign({ id: nextId++, updated_by: ME, updated_at: new Date().toISOString() }, p);
-          rows.push(row);
+          var row = Object.assign({ id: nextId++, updated_by: ME, updated_at: new Date().toISOString(), deleted_at: null }, p);
+          if (q.table === 'gr_leads') {
+            row.link_key = row.link ? row.link.trim().toLowerCase().replace(/https?:\/\/(www\.)?/g, '').replace(/\/+$/, '') : null;
+            if (row.link_key && rows.some(function (r) { return r.link_key === row.link_key; })) { clash = row; return; }
+          }
+          rows.push(row); made.push(row);
         });
-        return { data: null, error: null };
+        if (clash) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+        return { data: q.wantRows ? made.map(function (r) { return { id: r.id }; }) : null, error: null };
       }
       if (q.op === 'upsert') {
         var keys = (q.conflict || 'id').split(',');
@@ -137,11 +148,40 @@
     });
   };
 
+  // What the database's gr_lead_rows() returns: staff and lead generation only.
+  function leadRows(d) {
+    if (!(STAFF || ROLE === 'leadgen')) return [];
+    var rank = { 'Closed': 6, 'Scheduled DC': 5, 'Warm Lead': 4, 'Replied': 3 };
+    var name = { 6: 'Closed', 5: 'Scheduled DC', 4: 'Warm Lead', 3: 'Replied', 1: 'Pitched' };
+    return d.gr_leads.filter(function (l) { return l.deleted_at == null; }).map(function (l) {
+      var ps = d.gr_pitches.filter(function (p) { return p.lead_id === l.id && p.deleted_at == null; });
+      var best = ps.reduce(function (a, p) { return Math.max(a, rank[p.status] || 1); }, 0);
+      var cs = {}; ps.forEach(function (p) { cs[p.contractor_code] = 1; });
+      return { id: l.id, d: l.sourced_on, inf: l.date_inferred, p: l.platform, co: l.company, r: l.role_title, l: l.link,
+        cp: l.compensation, n: l.contact_name, e: l.email, np: ps.length, nc: Object.keys(cs).length, bo: ps.length ? name[best] : null };
+    });
+  }
+
+  function summaryFor(d) {
+    if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return { data: null, error: { code: '42501', message: 'not allowed' } };
+    if (ROLE === 'leadgen') {
+      var ls = JSON.parse(JSON.stringify(d.summary));
+      ls.facts = []; ls.daily = []; ls.weekly = []; ls.roles = []; ls.meta.rows = 0; ls.meta.contractors = {};
+      return { data: ls, error: null };
+    }
+    return summarySales(d);
+  }
+
   var client = {
     from: function (t) { return new Query(t); },
-    rpc: function (name) {
-      return load().then(function (d) {
-        if (name === 'gr_dashboard_summary') {
+    rpc: function (name) { var q = new Query(null); q.rpcName = name; return q; },
+    auth: null
+  };
+
+  function summarySales(d) {
+    {
+      {
+        {
           if (!MINE) return { data: d.summary, error: null };
           var sum = JSON.parse(JSON.stringify(d.summary)), keep = function (x) { return MINE.indexOf(x.c) >= 0; };
           sum.facts = sum.facts.filter(keep); sum.daily = sum.daily.filter(keep); sum.weekly = sum.weekly.filter(keep);
@@ -151,10 +191,11 @@
           sum.lfacts = []; sum.lead_daily = []; sum.lead_fan = {}; sum.lead_logged = []; sum.meta.leads = 0;
           return { data: sum, error: null };
         }
-        return { data: null, error: { message: 'unknown rpc ' + name } };
-      });
-    },
-    auth: {
+      }
+    }
+  }
+
+  client.auth = {
       getSession: function () {
         return Promise.resolve({ data: { session: ME ? { user: { id: ME, email: who + '@example.test' } } : null } });
       },
@@ -165,7 +206,6 @@
       },
       signOut: function () { return Promise.resolve({ error: null }); },
       updateUser: function () { return Promise.resolve({ error: null }); }
-    }
   };
 
   // profile lookup for the signed-in user; an account with no profile gets none

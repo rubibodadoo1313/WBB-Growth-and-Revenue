@@ -108,8 +108,35 @@ async function dbInsertPitches(rows) {
 
 async function dbLeads() {
   return fetchAll(function () {
-    return sb.from('gr_lead_overview').select('id,d,inf,p,co,r,l,cp,np,nc,bo').order('d').order('id');
+    return sb.rpc('gr_lead_rows').select('*').order('d').order('id');
   });
+}
+
+var LEAD_COLS = { d: 'sourced_on', p: 'platform', co: 'company', r: 'role_title', l: 'link',
+  cp: 'compensation', n: 'contact_name', e: 'email' };
+
+// Add (no id) or change a lead. The database works out the link key, stamps who
+// did it, and refuses a job link that is already a lead.
+async function dbSaveLead(id, fields) {
+  var row = {};
+  Object.keys(LEAD_COLS).forEach(function (k) { if (k in fields) row[LEAD_COLS[k]] = fields[k]; });
+  var res;
+  if (id) {
+    res = await sb.from('gr_leads').update(row).eq('id', id).select('id');
+  } else {
+    row.source = 'manual';
+    res = await sb.from('gr_leads').insert(row).select('id');
+  }
+  if (res.error) {
+    if (res.error.code === '23505') throw new Error('That job link is already a lead. Search for it in the list instead of adding it again.');
+    throw res.error;
+  }
+  if (!res.data || !res.data.length) throw new Error('The database did not accept that change. You may not be allowed to edit leads.');
+}
+
+async function dbSetLeadDeleted(id, deleted) {
+  var rows = await ok(await sb.from('gr_leads').update({ deleted_at: deleted ? new Date().toISOString() : null }).eq('id', id).select('id'));
+  if (!rows.length) throw new Error('The database did not accept that change.');
 }
 
 // ---- social
@@ -119,17 +146,17 @@ var SOCIAL_MAP = { followers: 'f', new_followers: 'nf', impressions: 'im', reach
 
 async function dbSocial() {
   var rows = await fetchAll(function () {
-    return sb.from('gr_social_daily').select('*').order('day').order('platform');
+    return sb.from('gr_social_daily').select('*').is('deleted_at', null).order('day').order('platform');
   });
   return rows.map(function (x) {
-    var out = { d: x.day, p: x.platform };
+    var out = { id: x.id, d: x.day, p: x.platform };
     Object.keys(SOCIAL_MAP).forEach(function (col) { out[SOCIAL_MAP[col]] = x[col] == null ? null : Number(x[col]); });
     return out;
   });
 }
 
 async function dbSaveSocial(day, platform, fields) {
-  var row = { day: day, platform: platform };
+  var row = { day: day, platform: platform, deleted_at: null };
   Object.keys(fields).forEach(function (col) { row[col] = fields[col]; });
   await ok(await sb.from('gr_social_daily').upsert(row, { onConflict: 'day,platform' }));
 }
@@ -191,4 +218,34 @@ async function dbDeletedPitches() {
   return ok(await sb.from('gr_pitches')
     .select('id,contractor_code,pitched_on,company,role_title,status,deleted_at,deleted_by')
     .not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(30));
+}
+
+async function dbSetSocialDeleted(id, deleted) {
+  var rows = await ok(await sb.from('gr_social_daily').update({ deleted_at: deleted ? new Date().toISOString() : null }).eq('id', id).select('id'));
+  if (!rows.length) throw new Error('The database did not accept that change.');
+}
+
+// Everything deleted recently, newest first, for Manage to restore.
+async function dbDeletedItems() {
+  var res = await Promise.all([
+    dbDeletedPitches(),
+    ok(await sb.from('gr_leads').select('id,sourced_on,company,role_title,deleted_at,deleted_by')
+      .not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(30)),
+    ok(await sb.from('gr_social_daily').select('id,day,platform,deleted_at,deleted_by')
+      .not('deleted_at', 'is', null).order('deleted_at', { ascending: false }).limit(30))
+  ]);
+  var out = [];
+  res[0].forEach(function (r) { out.push({ kind: 'pitch', id: r.id, at: r.deleted_at, by: r.deleted_by,
+    text: (r.company || 'No company') + ' · ' + (r.role_title || 'no role') + ' · ' + r.contractor_code }); });
+  res[1].forEach(function (r) { out.push({ kind: 'lead', id: r.id, at: r.deleted_at, by: r.deleted_by,
+    text: 'Lead: ' + (r.company || 'No company') + ' · ' + (r.role_title || 'no role') + ' · sourced ' + r.sourced_on }); });
+  res[2].forEach(function (r) { out.push({ kind: 'social', id: r.id, at: r.deleted_at, by: r.deleted_by,
+    text: 'Social day: ' + r.platform + ' · ' + r.day }); });
+  return out.sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 40);
+}
+
+async function dbRestore(item) {
+  if (item.kind === 'pitch') return dbSetDeleted(item.id, false);
+  if (item.kind === 'lead') return dbSetLeadDeleted(item.id, false);
+  return dbSetSocialDeleted(item.id, false);
 }
