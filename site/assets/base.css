@@ -1,70 +1,64 @@
+/* Design tokens taken from the Operations site's stylesheet (operations-website.netlify.app):
+   Manrope, a cool slate neutral scale, a burnt-orange accent that lightens in dark mode, flat
+   hairline cards and 16px radii. Everything else on the site reads these variables. */
 :root{
-  --orange:#C94A27; --orange-dark:#A3381B; --orange-light:#E4693F; --orange-tint:#FDF1EC;
-  --ink:#2A1A13; --ink-2:#45291D; --muted:#7C6659; --line:#EBE0DA;
-  --bg:#FBF6F3; --card:#FFFFFF;
-  --green:#1E9E6A; --green-tint:#E6F6EF;
-  --blue:#2C7BE5; --blue-tint:#E8F1FD;
-  --amber:#D99400; --amber-tint:#FDF3DE;
-  --red:#D63031; --red-tint:#FDECEC;
-  --violet:#6C5CE7; --violet-tint:#EEEBFD;
-  --slate:#8395A7; --slate-tint:#F0F3F5;
-  --r:14px; --shadow:0 1px 2px rgba(42,26,19,.05),0 8px 24px rgba(42,26,19,.06);
-  --shadow-lg:0 12px 40px rgba(42,26,19,.14);
-  /* surfaces and lines, so a palette swap repaints everything */
-  --on-accent:#fff; --soft:#F4EDE8; --col-bg:#F6F1EC; --track:#F0E7E1;
-  --row-line:#F5F0EA; --hover:#FFFCF9; --input-soft:#FDFBF9; --empty-ink:#B7A896;
-  --slate-ink:#5F7183; --red-line:#F3D6D6; --orange-line:#F3DFD5; --amber-line:#F1E1BD;
-  --amber-ink:#8A6200; --blue-line:#D6E5FA; --green-line:#CFEDE0; --slate-line:#E3E9EC;
-  --sans:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --display:'Poppins',var(--sans);
+  --orange:#B14B12; --orange-dark:#913B0C; --orange-light:#D67038; --orange-tint:#FFF0E5;
+  --ink:#26313B; --ink-2:#3D4A56; --muted:#63707D; --line:#E3E7EB;
+  --bg:#F6F7F9; --card:#FFFFFF;
+  --green:#137D52; --green-tint:#E6F6EF;
+  --blue:#236AC7; --blue-tint:#E8F1FD;
+  --amber:#C98A00; --amber-tint:#FDF3DE;
+  --red:#C72A2B; --red-tint:#FDECEC;
+  --violet:#5E4FD6; --violet-tint:#EEEBFD;
+  --slate:#7B8794; --slate-tint:#F1F3F6;
+  --r:16px; --shadow:0 1px 2px rgba(38,49,59,.04); --shadow-lg:0 16px 44px rgba(38,49,59,.16),0 2px 8px rgba(38,49,59,.07);
+  --on-accent:#fff; --soft:#F1F3F6; --col-bg:#EBEEF2; --track:#EBEEF2;
+  --row-line:#EDF0F3; --hover:#FAFBFC; --input-soft:#FAFBFC; --empty-ink:#8A95A1;
+  --slate-ink:#4C5966; --red-line:#F4CFCF; --orange-line:#F2D8C6; --amber-line:#EFDDB4;
+  --amber-ink:#956500; --blue-line:#CCDDF6; --green-line:#C6E6D6; --slate-line:#E3E7EB;
+  --scrim:rgba(38,49,59,.42); --chart-grid:#EEF1F4;
+  --sans:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --display:var(--sans);
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  /* Warm charcoal rather than pure black: the orange stays readable on it and
-     the app still looks like itself at night. */
-  --orange:#E4693F; --orange-dark:#F08059; --orange-light:#EE7A51; --orange-tint:#38231B;
-  --ink:#F6EDE7; --ink-2:#DCCabb; --muted:#A89384; --line:#3A2C24;
-  --bg:#171210; --card:#201A16;
-  --green:#4FC894; --green-tint:#17301F;
-  --blue:#6AA6F2; --blue-tint:#1B2740;
-  --amber:#E8B34A; --amber-tint:#352814;
-  --red:#F0706F; --red-tint:#3A1D1D;
-  --violet:#9B8BF5; --violet-tint:#272142;
-  --slate:#9FB0C0; --slate-tint:#232B31;
-  --on-accent:#1A1310; --soft:#2A211C; --col-bg:#1C1714; --track:#332821;
-  --row-line:#2C231D; --hover:#271F1A; --input-soft:#241D19; --empty-ink:#7E6B5C;
-  --slate-ink:#A9BAC8; --red-line:#53302F; --orange-line:#4A2E22; --amber-line:#4A3A1C;
-  --amber-ink:#E8B34A; --blue-line:#2A3A55; --green-line:#20442F; --slate-line:#323C44;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.34);
-  --shadow-lg:0 14px 44px rgba(0,0,0,.5);
+  --orange:#FF9243; --orange-dark:#FFB67D; --orange-light:#FFB278; --orange-tint:#3A2418;
+  --ink:#EEF2F6; --ink-2:#D3DAE1; --muted:#9CA8B4; --line:#2D343D;
+  --bg:#14181D; --card:#1C2128;
+  --green:#4AC790; --green-tint:#132C21;
+  --blue:#70AAFA; --blue-tint:#162438;
+  --amber:#E8AA30; --amber-tint:#302410;
+  --red:#F36E6E; --red-tint:#381B1B;
+  --violet:#A395F8; --violet-tint:#211F3A;
+  --slate:#9CA8B4; --slate-tint:#212730;
+  --shadow:0 1px 2px rgba(0,0,0,.25); --shadow-lg:0 16px 44px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.4);
+  --on-accent:#261406; --soft:#21272F; --col-bg:#28303A; --track:#28303A;
+  --row-line:#242A32; --hover:#262D36; --input-soft:#21272F; --empty-ink:#606C79;
+  --slate-ink:#B3BEC9; --red-line:#4A2C2C; --orange-line:#4A3022; --amber-line:#45381C;
+  --amber-ink:#E8AA30; --blue-line:#25384F; --green-line:#1F4030; --slate-line:#2D343D;
+  --scrim:rgba(8,6,4,.62); --chart-grid:#262D36;
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
-  /* Warm charcoal rather than pure black: the orange stays readable on it and
-     the app still looks like itself at night. */
-  --orange:#E4693F; --orange-dark:#F08059; --orange-light:#EE7A51; --orange-tint:#38231B;
-  --ink:#F6EDE7; --ink-2:#DCCabb; --muted:#A89384; --line:#3A2C24;
-  --bg:#171210; --card:#201A16;
-  --green:#4FC894; --green-tint:#17301F;
-  --blue:#6AA6F2; --blue-tint:#1B2740;
-  --amber:#E8B34A; --amber-tint:#352814;
-  --red:#F0706F; --red-tint:#3A1D1D;
-  --violet:#9B8BF5; --violet-tint:#272142;
-  --slate:#9FB0C0; --slate-tint:#232B31;
-  --on-accent:#1A1310; --soft:#2A211C; --col-bg:#1C1714; --track:#332821;
-  --row-line:#2C231D; --hover:#271F1A; --input-soft:#241D19; --empty-ink:#7E6B5C;
-  --slate-ink:#A9BAC8; --red-line:#53302F; --orange-line:#4A2E22; --amber-line:#4A3A1C;
-  --amber-ink:#E8B34A; --blue-line:#2A3A55; --green-line:#20442F; --slate-line:#323C44;
-  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.34);
-  --shadow-lg:0 14px 44px rgba(0,0,0,.5);
+  --orange:#FF9243; --orange-dark:#FFB67D; --orange-light:#FFB278; --orange-tint:#3A2418;
+  --ink:#EEF2F6; --ink-2:#D3DAE1; --muted:#9CA8B4; --line:#2D343D;
+  --bg:#14181D; --card:#1C2128;
+  --green:#4AC790; --green-tint:#132C21;
+  --blue:#70AAFA; --blue-tint:#162438;
+  --amber:#E8AA30; --amber-tint:#302410;
+  --red:#F36E6E; --red-tint:#381B1B;
+  --violet:#A395F8; --violet-tint:#211F3A;
+  --slate:#9CA8B4; --slate-tint:#212730;
+  --shadow:0 1px 2px rgba(0,0,0,.25); --shadow-lg:0 16px 44px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.4);
+  --on-accent:#261406; --soft:#21272F; --col-bg:#28303A; --track:#28303A;
+  --row-line:#242A32; --hover:#262D36; --input-soft:#21272F; --empty-ink:#606C79;
+  --slate-ink:#B3BEC9; --red-line:#4A2C2C; --orange-line:#4A3022; --amber-line:#45381C;
+  --amber-ink:#E8AA30; --blue-line:#25384F; --green-line:#1F4030; --slate-line:#2D343D;
+  --scrim:rgba(8,6,4,.62); --chart-grid:#262D36;
   color-scheme:dark;
 }
-/* white text stays white on the solid orange and ink fills */
-.btn.primary,.btn.primary:hover,.av,.toast,.undobar,.undobar .btn,.toastbtn{--on-accent:#fff}
-:root[data-theme="dark"] .btn.primary,:root[data-theme="dark"] .btn.primary:hover{color:#2A1A13}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn.primary,:root:not([data-theme="light"]) .btn.primary:hover{color:#2A1A13}}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
-body{font-family:var(--sans);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5}
+body{font-size:14px;font-family:var(--sans);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;border:none;background:none}
 a{color:var(--orange-dark)}
@@ -83,7 +77,7 @@ header.site{position:sticky;top:0;z-index:60;background:color-mix(in srgb, var(-
 nav.tabs{display:flex;gap:2px;background:var(--soft);padding:4px;border-radius:12px;flex-shrink:0}
 nav.tabs button{padding:8px 14px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--muted);transition:.16s;white-space:nowrap}
 nav.tabs button:hover{color:var(--ink)}
-nav.tabs button.on{background:var(--card);color:var(--orange-dark);box-shadow:0 1px 3px rgba(42,26,19,.1)}
+nav.tabs button.on{background:var(--card);color:var(--orange-dark);box-shadow:0 1px 3px rgba(38,49,59,.1)}
 .hactions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0}
 @media(max-width:1180px){.hrow{height:auto;flex-wrap:wrap;padding:12px 0;gap:12px}.hactions{margin-left:0;width:100%}nav.tabs{overflow-x:auto;max-width:100%}}
 
@@ -148,7 +142,7 @@ main{padding:26px 0 60px}
 .toolbar{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-bottom:18px}
 .toolbar .grow{flex:1;min-width:12px}
 select.f,input.f{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13.5px;font-weight:500;outline:none;transition:.15s;max-width:100%}
-select.f:focus,input.f:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgba(201,74,39,.14)}
+select.f:focus,input.f:focus{border-color:var(--orange);box-shadow:0 0 0 3px color-mix(in srgb,var(--orange) 22%,transparent)}
 
 /* kanban */
 .board{display:grid;grid-template-columns:repeat(5,minmax(240px,1fr));gap:14px;align-items:start;overflow-x:auto;padding-bottom:12px}
@@ -160,7 +154,7 @@ select.f:focus,input.f:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgb
 .colhead .n{margin-left:auto;font-size:11.5px;font-weight:700;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:1px 8px;color:var(--muted)}
 .colhead .swatch{width:8px;height:8px;border-radius:99px}
 .kcards{display:flex;flex-direction:column;gap:10px;min-height:44px}
-.kcard{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:13px;box-shadow:0 1px 2px rgba(42,26,19,.05);cursor:grab;transition:.16s;border-left:3px solid var(--orange)}
+.kcard{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:13px;box-shadow:0 1px 2px rgba(38,49,59,.05);cursor:grab;transition:.16s;border-left:3px solid var(--orange)}
 .kcard:hover{box-shadow:var(--shadow);transform:translateY(-2px)}
 .kcard:active{cursor:grabbing}
 .kcard.dragging{opacity:.4;transform:rotate(1.5deg)}
@@ -231,7 +225,7 @@ td.nm{font-weight:600;letter-spacing:-.15px;max-width:420px}
 .tl .ev .m{font-size:11.5px;color:var(--muted);margin-top:2px}
 
 /* modal */
-.ov{position:fixed;inset:0;background:rgba(42,26,19,.42);backdrop-filter:blur(3px);display:none;align-items:flex-start;justify-content:center;z-index:200;padding:36px 16px;overflow-y:auto}
+.ov{position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(3px);display:none;align-items:flex-start;justify-content:center;z-index:200;padding:36px 16px;overflow-y:auto}
 .ov.on{display:flex}
 /* the delete confirmation opens on top of the client profile that launched it */
 #ovDelClient{z-index:280}
@@ -251,7 +245,7 @@ td.nm{font-weight:600;letter-spacing:-.15px;max-width:420px}
 .fld.full{grid-column:1/-1}
 .fld label{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .fld input,.fld select,.fld textarea{padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;outline:none;background:var(--card);transition:.15s;width:100%;font-family:inherit}
-.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgba(201,74,39,.14)}
+.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--orange);box-shadow:0 0 0 3px color-mix(in srgb,var(--orange) 22%,transparent)}
 .fld textarea{resize:vertical;min-height:78px;line-height:1.5}
 .fld .hint{font-size:11.5px;color:var(--muted)}
 .datarow{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
@@ -305,7 +299,7 @@ footer.site{border-top:1px solid var(--line);padding:26px 0;background:var(--car
 .seg{display:inline-flex;gap:2px;background:var(--soft);padding:4px;border-radius:12px}
 .seg button{padding:7px 13px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);transition:.16s;white-space:nowrap}
 .seg button:hover{color:var(--ink)}
-.seg button.on{background:var(--card);color:var(--orange-dark);box-shadow:0 1px 3px rgba(42,26,19,.1)}
+.seg button.on{background:var(--card);color:var(--orange-dark);box-shadow:0 1px 3px rgba(38,49,59,.1)}
 .linkish{font:inherit;font-weight:700;color:var(--ink);letter-spacing:-.15px;text-align:left;padding:0}
 .linkish:hover{color:var(--orange-dark);text-decoration:underline}
 .paygrid{min-width:1180px}
@@ -350,7 +344,7 @@ footer.site{border-top:1px solid var(--line);padding:26px 0;background:var(--car
 .rulerow{display:flex;flex-wrap:wrap;gap:7px;align-items:center;padding:9px 0;border-bottom:1px dashed var(--line)}
 .rulerow:last-of-type{border-bottom:none}
 .rulerow select,.rulerow input{padding:6px 9px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:12.5px;font-weight:500;outline:none}
-.rulerow select:focus,.rulerow input:focus{border-color:var(--orange);box-shadow:0 0 0 3px rgba(201,74,39,.14)}
+.rulerow select:focus,.rulerow input:focus{border-color:var(--orange);box-shadow:0 0 0 3px color-mix(in srgb,var(--orange) 22%,transparent)}
 .rulerow input.days{width:88px}
 .rulerow input.num{width:62px}
 .rulerow label.chk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);font-weight:500}
