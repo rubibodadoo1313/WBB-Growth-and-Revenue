@@ -252,3 +252,13 @@ thead th{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppe
 .authform .fld span{color:var(--ink);font-weight:700;font-size:12px}
 .authform .btn.primary{width:100%;padding:11px 14px;font-size:14px}
 .authform .note{border-top:1px solid var(--line);padding-top:14px}
+
+/* KPI rows: fixed columns, so a row of six is always three above three and a row
+   of four is four across (or two above two), never an orphan on its own line. */
+.grid.g3x{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid.g4x{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tgrid.team{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1000px){.grid.g4x{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.grid.g3x{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.tgrid.team{grid-template-columns:1fr}}
+@media(max-width:560px){.grid.g3x,.grid.g4x{grid-template-columns:1fr}}
