@@ -266,7 +266,7 @@
     <div class="phead">
       <div><h1>Pitch log</h1><p>One row per lead pitched under one contractor. Everything on the sales pages is a query over this table.</p></div>
       <div class="sp"></div>
-      <button class="btn primary sm" id="btnPaste">Paste rows</button>
+      <button class="btn primary sm" id="btnPaste">+ Add pitch</button>
     </div>
     <div class="toolbar">
       <input class="f" id="logQ" placeholder="Search company, role, email…" style="min-width:240px">
@@ -329,40 +329,33 @@
 </div>
 </div>
 
-<div class="modal" id="pasteModal">
-  <div class="mbody">
-    <div class="mhead"><b>Paste rows</b><button class="btn ghost sm" id="pasteX">✕</button></div>
-    <div style="padding:18px">
-      <p class="note" style="margin-bottom:10px">Copy a block straight out of the sheet and paste below. Columns, tab separated:
-      <code>date · name · email · company · platform · role · link · status</code></p>
-      <textarea id="pasteBox" class="pastebox" placeholder="2026-11-20&#9;&#9;hr@acme.com&#9;Acme&#9;OLJ&#9;TikTok Shop Manager&#9;https://…&#9;Sent"></textarea>
-      <div id="pastePreview" class="note"></div>
-    </div>
-    <div class="mfoot">
-      <span class="note" id="pasteMsg"></span>
-      <span style="flex:1"></span>
-      <button class="btn" id="pasteCancel">Cancel</button>
-      <button class="btn primary" id="pasteSave">Add rows</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal" id="editModal">
-  <div class="mbody">
-    <div class="mhead"><b id="edTitle">Edit pitch</b><button class="btn ghost sm" id="edX" aria-label="Close">✕</button></div>
-    <div style="padding:18px">
-      <p class="note" id="edInfo" style="margin-bottom:14px"></p>
-      <p class="note" id="edHist" style="margin-top:14px"></p>
-      <div class="fgrid">
-        <label class="fld"><span>Status</span><select class="f" id="edStatus"></select></label>
-        <label class="fld"><span>Follow-up date</span><input class="f" type="date" id="edFu"></label>
-        <label class="fld wide"><span>Notes</span><textarea class="evtext" id="edNote" rows="3"></textarea></label>
+<div class="modal" id="pitchModal">
+  <div class="mbody wide">
+    <div class="mhead"><b id="pmTitle">Add a pitch</b><button class="btn ghost sm" id="pmX" type="button" aria-label="Close">✕</button></div>
+    <form id="pmForm" style="padding:18px" novalidate autocomplete="off">
+      <div class="fgrid pmgrid">
+        <label class="fld" id="pmCf"><span>Contractor *</span><select class="f" id="pmC"></select></label>
+        <label class="fld" id="pmDf"><span>Date *</span><input class="f" type="date" id="pmD"></label>
+        <label class="fld"><span>Week #</span><input class="f" id="pmW" readonly tabindex="-1" aria-describedby="pmHint"></label>
+        <label class="fld"><span>Name</span><input class="f" id="pmN"></label>
+        <label class="fld" id="pmEf"><span>Email</span><input class="f" type="email" id="pmE"></label>
+        <label class="fld" id="pmCof"><span>Company</span><input class="f" id="pmCo"></label>
+        <label class="fld"><span>Platform</span><select class="f" id="pmP"></select></label>
+        <label class="fld" id="pmRf"><span>Role</span><input class="f" id="pmR"></label>
+        <label class="fld"><span>Status</span><select class="f" id="pmS"></select></label>
+        <label class="fld wide" id="pmLf"><span>Link</span><input class="f" type="url" id="pmL" placeholder="https://…"></label>
+        <label class="fld"><span>Follow-up date</span><input class="f" type="date" id="pmFu"></label>
+        <label class="fld wide"><span>Notes</span><textarea class="evtext" id="pmNt" rows="3"></textarea></label>
       </div>
-    </div>
+      <p class="note" id="pmHint" style="margin-top:12px">Week # is worked out from the date, so the two can never disagree. Give at least a company, a role or a link.</p>
+      <p class="note" id="pmHist" style="margin-top:10px"></p>
+      <button type="submit" hidden></button>
+    </form>
     <div class="mfoot">
-      <span class="note" id="edMsg"></span><span style="flex:1"></span>
-      <button class="btn" id="edCancel">Cancel</button>
-      <button class="btn primary" id="edSave">Save</button>
+      <span class="note" id="pmMsg" role="alert"></span><span style="flex:1"></span>
+      <button class="btn" id="pmCancel" type="button">Cancel</button>
+      <button class="btn" id="pmAnother" type="button">Save &amp; add another</button>
+      <button class="btn primary" id="pmSave" type="button">Save pitch</button>
     </div>
   </div>
 </div>

@@ -262,3 +262,10 @@ thead th{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppe
 @media(max-width:900px){.grid.g3x{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.tgrid.team{grid-template-columns:1fr}}
 @media(max-width:560px){.grid.g3x,.grid.g4x{grid-template-columns:1fr}}
+
+/* add / edit pitch form: three columns, the sheet's fields in the sheet's order */
+.fgrid.pmgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:700px){.fgrid.pmgrid{grid-template-columns:1fr}}
+.fld input[readonly]{background:var(--soft);color:var(--muted);cursor:default}
+.fld.bad select,.fld.bad textarea{border-color:var(--red)}
+.fld.bad span{color:var(--red)}

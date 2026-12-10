@@ -1008,7 +1008,7 @@ function renderLog() {
   $('logTable').innerHTML = shown.length ? html + '</tbody>'
     : '<tbody><tr><td class="empty">Nothing matches those filters</td></tr></tbody>';
   var eb = $('logTable').querySelectorAll('button[data-i]');
-  for (var q = 0; q < eb.length; q++) eb[q].onclick = function () { openEdit(S.shownRows[+this.dataset.i]); };
+  for (var q = 0; q < eb.length; q++) eb[q].onclick = function () { openPitch(S.shownRows[+this.dataset.i]); };
   var db = $('logTable').querySelectorAll('button[data-del]');
   for (var w = 0; w < db.length; w++) db[w].onclick = function () { deletePitch(S.shownRows[+this.dataset.del]); };
   $('logMore').style.display = rows.length > S.logLimit ? '' : 'none';
@@ -1155,70 +1155,30 @@ function renderData() {
 
 // ---------------------------------------------------------------- paste
 
-function parsePaste(text) {
-  var lines = text.split(/\r?\n/).filter(function (l) { return l.trim(); });
-  var out = [], bad = 0;
-  for (var i = 0; i < lines.length; i++) {
-    var p = lines[i].split('\t');
-    var date = (p[0] || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      var alt = new Date(date);
-      if (date && !isNaN(alt.getTime())) date = alt.toISOString().slice(0, 10);
-      else { bad++; continue; }
-    }
-    out.push({
-      c: codes()[0], d: date, inf: 0,
-      n: (p[1] || '').trim() || null, e: (p[2] || '').trim() || null,
-      co: (p[3] || '').trim() || null, p: (p[4] || '').trim() || null,
-      r: (p[5] || '').trim() || null, l: (p[6] || '').trim() || null,
-      s: (p[7] || '').trim() || 'Sent', nt: null, fu: null, loc: 1
-    });
-  }
-  return { rows: out, bad: bad };
+
+
+// The add/edit pitch form: one field per column of the old Outreach Log.
+var PITCH_PLATFORMS = ['OLJ', 'LinkedIn', 'Indeed', 'Glassdoor', 'External', 'BossJob', 'AI Lead', 'Referral', 'Other'];
+var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// Same rule as the import and the dashboard: days 1-7 are week 1, and so on, with
+// days 29-31 folded into week 5.
+function weekLabel(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+  var day = +iso.slice(8, 10);
+  return 'Week ' + Math.min(Math.floor((day - 1) / 7) + 1, 5) + ' of ' + MONTH_NAMES[+iso.slice(5, 7) - 1];
 }
 
-var PLATFORM_FIX = { olj: 'OLJ', onlinejobs: 'OLJ', linkedin: 'LinkedIn', indeed: 'Indeed', glassdoor: 'Glassdoor',
-  bossjob: 'BossJob', external: 'External', referral: 'Referral', other: 'Other' };
-
-function setupPaste() {
-  var modal = $('pasteModal');
-  function close() { modal.classList.remove('on'); }
-  $('btnPaste').onclick = function () {
-    $('pasteBox').value = ''; $('pastePreview').textContent = '';
-    $('pasteMsg').textContent = codes().length > 1
-      ? 'Pick one contractor first, or rows land under ' + codes()[0] + '.'
-      : 'Rows will be added under ' + codes()[0] + '.';
-    modal.classList.add('on'); $('pasteBox').focus();
-  };
-  $('pasteX').onclick = close;
-  $('pasteCancel').onclick = close;
-  $('pasteBox').oninput = function () {
-    var r = parsePaste(this.value);
-    $('pastePreview').innerHTML = this.value.trim()
-      ? '<b>' + r.rows.length + '</b> row(s) ready' + (r.bad ? ', <b>' + r.bad + '</b> skipped for an unreadable date' : '')
-      : '';
-  };
-  $('pasteSave').onclick = async function () {
-    var r = parsePaste($('pasteBox').value);
-    if (!r.rows.length) { $('pasteMsg').textContent = 'Nothing to add — check the date column.'; return; }
-    var rows = r.rows.map(function (x) {
-      var status = STATUS_CHOICES.filter(function (st) { return st.toLowerCase() === (x.s || '').toLowerCase(); })[0] || 'Sent';
-      return {
-        contractor_code: x.c, pitched_on: x.d, platform: x.p ? (PLATFORM_FIX[x.p.toLowerCase()] || x.p) : null,
-        status: status === 'Unspecified' ? null : status, company: x.co, role_title: x.r, email: x.e,
-        contact_name: x.n, link: x.l, source: 'manual'
-      };
-    });
-    $('pasteSave').disabled = true;
-    try { await dbInsertPitches(rows); }
-    catch (e) { $('pasteSave').disabled = false; $('pasteMsg').textContent = 'Could not add them: ' + (e.message || e); return; }
-    $('pasteSave').disabled = false;
-    close();
-    S.logs = {};
-    S.logLimit = 200;
-    await refreshSummary();
-  };
+function setupPitchForm() {
+  $('btnPaste').onclick = function () { openPitch(null); };
+  $('pmX').onclick = $('pmCancel').onclick = closePitch;
+  $('pmD').oninput = $('pmD').onchange = function () { $('pmW').value = weekLabel(this.value); };
+  $('pmSave').onclick = function () { savePitch(false); };
+  $('pmAnother').onclick = function () { savePitch(true); };
+  $('pmForm').onsubmit = function (ev) { ev.preventDefault(); savePitch(false); };
 }
+
+function closePitch() { $('pitchModal').classList.remove('on'); }
 
 // ---------------------------------------------------------------- roles
 
@@ -1571,44 +1531,95 @@ var STATUS_CHOICES = ['Sent', 'Pending', 'Replied', 'Warm Lead', 'Scheduled DC',
 
 // ---- edit one pitch
 
-function openEdit(row) {
-  S.editing = row;
-  $('edTitle').textContent = (row.co || 'Pitch') + ' · ' + row.c;
-  $('edInfo').innerHTML = esc(row.r || 'No role recorded') + ' · ' + esc(row.p || 'no platform') + ' · pitched ' + esc(row.d) +
-    (row.l ? ' · <a class="lnk" href="' + esc(row.l) + '" target="_blank" rel="noopener">job post</a>' : '');
-  $('edStatus').innerHTML = STATUS_CHOICES.map(function (s) {
-    return '<option' + ((row.s || 'Unspecified') === s ? ' selected' : '') + '>' + s + '</option>';
+function openPitch(row) {
+  S.editing = row || null;
+  var choices = visibleCodes();
+  var fallback = codes().length === 1 ? codes()[0] : choices[0];
+  $('pmTitle').textContent = row ? 'Edit pitch · ' + row.c : 'Add a pitch';
+  $('pmC').innerHTML = choices.map(function (c) {
+    return '<option value="' + c + '"' + ((row ? row.c : fallback) === c ? ' selected' : '') + '>' + c +
+      (CONTRACTORS[c] ? ' · ' + esc(CONTRACTORS[c].manager) : '') + '</option>';
   }).join('');
-  $('edFu').value = row.fu || '';
-  $('edNote').value = row.nt || '';
-  $('edMsg').textContent = row.ed ? 'Last changed by ' + row.ed.by + ' on ' + row.ed.at + '.' : '';
-  $('edHist').textContent = '';
-  $('editModal').classList.add('on');
-  dbPitchHistory(row.id).then(function (lines) {
-    if (S.editing === row && lines.length) $('edHist').innerHTML = '<b>Status history</b><br>' + lines.map(esc).join('<br>');
-  }).catch(function () { /* history is a courtesy; the edit still works */ });
+  var plat = row ? row.p : '';
+  $('pmP').innerHTML = '<option value="">Choose…</option>' + PITCH_PLATFORMS.map(function (p) {
+    return '<option' + (plat === p ? ' selected' : '') + '>' + p + '</option>';
+  }).join('') + (plat && PITCH_PLATFORMS.indexOf(plat) < 0 ? '<option selected>' + esc(plat) + '</option>' : '');
+  var status = row ? (row.s || 'Unspecified') : 'Sent';
+  $('pmS').innerHTML = STATUS_CHOICES.map(function (st) {
+    return '<option value="' + st + '"' + (status === st ? ' selected' : '') + '>' + (st === 'Unspecified' ? 'No status' : st) + '</option>';
+  }).join('');
+  $('pmD').value = row ? row.d : new Date().toISOString().slice(0, 10);
+  $('pmW').value = weekLabel($('pmD').value);
+  $('pmN').value = row ? row.n || '' : '';
+  $('pmE').value = row ? row.e || '' : '';
+  $('pmCo').value = row ? row.co || '' : '';
+  $('pmR').value = row ? row.r || '' : '';
+  $('pmL').value = row ? row.l || '' : '';
+  $('pmFu').value = row ? row.fu || '' : '';
+  $('pmNt').value = row ? row.nt || '' : '';
+  $('pmAnother').style.display = row ? 'none' : '';
+  $('pmMsg').textContent = row && row.ed ? 'Last changed by ' + row.ed.by + ' on ' + row.ed.at + '.' : '';
+  $('pmHist').textContent = '';
+  markBad([]);
+  $('pitchModal').classList.add('on');
+  (row ? $('pmS') : $('pmN')).focus();
+  if (row) {
+    dbPitchHistory(row.id).then(function (lines) {
+      if (S.editing === row && lines.length) $('pmHist').innerHTML = '<b>Status history</b><br>' + lines.map(esc).join('<br>');
+    }).catch(function () { /* history is a courtesy; the edit still works */ });
+  }
 }
 
-async function saveEdit() {
-  var row = S.editing;
-  if (!row) return;
-  var status = $('edStatus').value, fields = {
-    status: status === 'Unspecified' ? null : status,
-    follow_up_on: $('edFu').value || null,
-    notes: $('edNote').value.trim() || null
+function markBad(ids) {
+  ['pmCf', 'pmDf', 'pmEf', 'pmCof', 'pmRf', 'pmLf'].forEach(function (id) { $(id).classList.toggle('bad', ids.indexOf(id) >= 0); });
+}
+
+async function savePitch(another) {
+  var row = S.editing, bad = [], problems = [];
+  var link = $('pmL').value.trim();
+  if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;   // people paste links without the scheme
+  var f = {
+    contractor_code: $('pmC').value, pitched_on: $('pmD').value,
+    contact_name: $('pmN').value.trim() || null, email: $('pmE').value.trim() || null,
+    company: $('pmCo').value.trim() || null, platform: $('pmP').value || null,
+    role_title: $('pmR').value.trim() || null, link: link || null,
+    status: $('pmS').value === 'Unspecified' ? null : $('pmS').value,
+    notes: $('pmNt').value.trim() || null, follow_up_on: $('pmFu').value || null
   };
-  $('edSave').disabled = true;
+  if (!f.contractor_code) { bad.push('pmCf'); problems.push('pick a contractor'); }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.pitched_on)) { bad.push('pmDf'); problems.push('pick a date'); }
+  if (f.email && !$('pmE').checkValidity()) { bad.push('pmEf'); problems.push('the email does not look right'); }
+  if (!f.company && !f.role_title && !f.link) { bad.push('pmCof', 'pmRf', 'pmLf'); problems.push('give a company, a role or a link'); }
+  markBad(bad);
+  if (problems.length) { $('pmMsg').textContent = 'Almost: ' + problems.join(', ') + '.'; return; }
+
+  $('pmSave').disabled = $('pmAnother').disabled = true;
   try {
-    await dbUpdatePitch(row.id, fields);
+    if (row) {
+      if (f.pitched_on !== row.d) f.date_inferred = false;
+      await dbUpdatePitch(row.id, f);
+    } else {
+      f.source = 'manual';
+      await dbInsertPitches([f]);
+    }
   } catch (e) {
-    $('edSave').disabled = false;
-    $('edMsg').textContent = 'Could not save: ' + (e.message || e);
+    $('pmSave').disabled = $('pmAnother').disabled = false;
+    $('pmMsg').textContent = 'Could not save: ' + (e.message || e);
     return;
   }
-  $('edSave').disabled = false;
-  row.s = fields.status; row.fu = fields.follow_up_on; row.nt = fields.notes;
-  row.ed = { by: S.user.name, at: new Date().toISOString().slice(0, 16).replace('T', ' ') };
-  $('editModal').classList.remove('on');
+  $('pmSave').disabled = $('pmAnother').disabled = false;
+  delete S.logs[f.contractor_code];
+  if (row) delete S.logs[row.c];
+  S.logLimit = 200;
+  if (another) {
+    // keep what usually repeats (contractor, date, platform, status), clear the rest
+    ['pmN', 'pmE', 'pmCo', 'pmR', 'pmL', 'pmFu', 'pmNt'].forEach(function (id) { $(id).value = ''; });
+    $('pmMsg').textContent = 'Saved. Add the next one.';
+    $('pmN').focus();
+  } else {
+    closePitch();
+    toast(row ? 'Pitch updated.' : 'Pitch added.');
+  }
   await refreshSummary();
 }
 
@@ -2035,8 +2046,6 @@ async function changePassword() {
 }
 
 function setupAdmin() {
-  $('edX').onclick = $('edCancel').onclick = function () { $('editModal').classList.remove('on'); };
-  $('edSave').onclick = saveEdit;
   $('dayX').onclick = $('dayCancel').onclick = function () { $('dayModal').classList.remove('on'); };
   $('daySave').onclick = saveDay;
   $('btnDay').onclick = function () { openDay(null); };
@@ -2116,7 +2125,7 @@ function boot() {
   $('lgView').onchange = function () { S.leadLimit = 100; renderLeadTable(); };
   $('lgQ').oninput = function () { S.leadLimit = 100; renderLeadTable(); };
   $('lgMore').onclick = function () { S.leadLimit += 100; renderLeadTable(); };
-  setupPaste();
+  setupPitchForm();
 
   start();
 }

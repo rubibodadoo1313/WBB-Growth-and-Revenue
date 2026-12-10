@@ -161,8 +161,10 @@ when sign-in exists.
 What MGP and Admin can change (all saved in this browser, laid over the
 imported data, stamped with who and when, and undoable):
 
-- **Pitch Log → Edit**: status, follow-up date, notes. Figures everywhere
-  recompute from the change. **Paste rows** adds pitches the same way.
+- **Pitch Log → + Add pitch / Edit**: one form, one field per column of the old
+  Outreach Log (contractor, date, name, email, company, platform, role, link,
+  status, notes, follow-up date). Week # is shown, worked out from the date, never
+  typed. Figures everywhere recompute from the change.
 - **Social → Log a day**: one platform, one day. Blanks stay blank.
 - **Manage**: monthly targets, and which contractor sits with Apple or Dansh
   (`OWNERS` is only the starting assumption: Apple → HFC, MAP; Dansh → AB, KPK).
