@@ -83,7 +83,16 @@
     this.from_ = 0; this.to_ = 1e9; this.lim = null; this.single = false; this.conflict = null; this.wantRows = false;
   }
   var P = Query.prototype;
-  P.select = function () { if (this.op !== 'select') this.wantRows = true; return this; };
+  P.select = function (cols, o) { if (this.op !== 'select') this.wantRows = true; if (o && o.count) this.wantCount = true; return this; };
+  P.in = function (c, vs) { this.filters.push(function (r) { return vs.indexOf(r[c]) >= 0; }); return this; };
+  P.gte = function (c, v) { this.filters.push(function (r) { return r[c] >= v; }); return this; };
+  P.lt = function (c, v) { this.filters.push(function (r) { return r[c] < v; }); return this; };
+  // just enough of PostgREST's or=(col.ilike."*text*",...) for the pitch-log search
+  P.or = function (expr) {
+    var parts = expr.split(',').map(function (x) { var m = x.match(/^(\w+)\.ilike\."?\*(.*)\*"?$/); return m && [m[1], m[2].toLowerCase()]; }).filter(Boolean);
+    this.filters.push(function (r) { return parts.some(function (pt) { return String(r[pt[0]] || '').toLowerCase().indexOf(pt[1]) >= 0; }); });
+    return this;
+  };
   P.eq = function (c, v) { this.filters.push(function (r) { return r[c] === v; }); return this; };
   P.is = function (c, v) { this.filters.push(function (r) { return (r[c] == null) === (v === null); }); return this; };
   P.order = function (c, o) { this.orders.push([c, !(o && o.ascending === false)]); return this; };
@@ -142,9 +151,10 @@
           return (x < y ? -1 : x > y ? 1 : 0) * (o[1] ? 1 : -1);
         });
       });
+      var total = hit.length;
       hit = hit.slice(q.from_, q.to_ + 1);
       if (q.lim != null) hit = hit.slice(0, q.lim);
-      return { data: q.single ? (hit[0] || null) : hit, error: null };
+      return { data: q.single ? (hit[0] || null) : hit, error: null, count: q.wantCount ? total : null };
     });
   };
 

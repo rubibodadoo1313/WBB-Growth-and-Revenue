@@ -939,61 +939,64 @@ function renderAnalytics() {
 
 // ---------------------------------------------------------------- log
 
-function loadLogs(then) {
-  var need = codes().filter(function (c) { return !S.logs[c]; });
-  if (!need.length) { then(); return; }
-  var left = need.length;
-  need.forEach(function (code) {
-    dbPitches(code)
-      .then(function (rows) { S.logs[code] = rows; })
-      .catch(function (e) { S.logs[code] = []; if (window.console) console.error(e); })
-      .then(function () { if (--left === 0) then(); });
-  });
+
+
+
+
+function logFilters() {
+  return {
+    codes: codes(), month: S.m, status: $('logS').value || 'ALL', platform: $('logP').value || 'ALL',
+    handler: $('logH').value || 'ALL', q: ($('logQ').value || '').trim()
+  };
 }
 
-function currentRows() {
-  var set = codes(), out = [], i, j;
-  for (i = 0; i < set.length; i++) {
-    var rows = S.logs[set[i]] || [];
-    for (j = 0; j < rows.length; j++) {
-      if (S.m !== 'ALL' && rows[j].d.slice(0, 7) !== S.m) continue;
-      out.push(rows[j]);
-    }
+// Forget what was fetched, so the next view asks the database again.
+function invalidatePitches() { S.logPage = null; S.live = null; }
+
+async function loadLogPage(more) {
+  var f = logFilters(), key = JSON.stringify(f), seq = (S.logSeq = (S.logSeq || 0) + 1);
+  if (!more || !S.logPage || S.logPage.key !== key) {
+    more = false;
+    S.logPage = { key: key, rows: [], count: 0, loading: true };
+    $('logTable').innerHTML = '<tbody><tr><td class="loadnote">Loading the pitch log…</td></tr></tbody>';
+    $('logCount').textContent = 'Loading…';
+    $('logMore').style.display = 'none';
+  } else {
+    $('logMore').disabled = true;
   }
-  out.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
-  return out;
-}
-
-function filteredRows() {
-  var q = ($('logQ').value || '').toLowerCase().trim();
-  var st = $('logS').value, pl = $('logP').value, hd = $('logH').value;
-  return currentRows().filter(function (r) {
-    if (st && st !== 'ALL' && (r.s || 'Unspecified') !== st) return false;
-    if (pl && pl !== 'ALL' && (r.p || 'Unspecified') !== pl) return false;
-    if (hd && hd !== 'ALL' && (r.hn || 'Not recorded') !== hd) return false;
-    if (q) {
-      var hay = ((r.co || '') + ' ' + (r.r || '') + ' ' + (r.e || '') + ' ' + (r.n || '')).toLowerCase();
-      if (hay.indexOf(q) < 0) return false;
-    }
-    return true;
-  });
+  try {
+    var res = await dbPitchPage(f, more ? S.logPage.rows.length : 0, 200);
+    if (seq !== S.logSeq) return;                 // a newer request has taken over
+    S.logPage.rows = more ? S.logPage.rows.concat(res.rows) : res.rows;
+    S.logPage.count = res.count;
+    S.logPage.loading = false;
+  } catch (e) {
+    if (seq !== S.logSeq) return;
+    S.logPage = null;
+    $('logTable').innerHTML = '<tbody><tr><td class="empty">Could not load the pitch log: ' + esc(e.message || e) + '</td></tr></tbody>';
+    $('logCount').textContent = '—';
+    return;
+  } finally {
+    $('logMore').disabled = false;
+  }
+  if (S.page === 'log') drawLog();
 }
 
 function renderLog() {
-  if (!S.logs[codes()[0]]) {
-    $('logTable').innerHTML = '<tbody><tr><td class="loadnote">Loading the outreach log…</td></tr></tbody>';
-    loadLogs(function () { fillLogFilters(); renderLog(); });
-    return;
-  }
-  var rows = filteredRows();
-  $('logCount').textContent = n0(rows.length) + ' rows';
-  var shown = rows.slice(0, S.logLimit);
+  var key = JSON.stringify(logFilters());
+  if (!S.logPage || S.logPage.key !== key) { loadLogPage(false); return; }
+  if (!S.logPage.loading) drawLog();
+}
+
+function drawLog() {
+  var page = S.logPage, shown = page.rows;
+  $('logCount').textContent = n0(page.count) + ' rows';
   var html = '<thead><tr><th>Date</th><th>Contractor</th><th>Handler</th><th>Company</th><th>Role</th>' +
     '<th>Platform</th><th>Status</th><th>Lead</th><th>Contact</th>' + (can('edit') ? '<th></th>' : '') + '</tr></thead><tbody>';
   S.shownRows = shown;
   for (var i = 0; i < shown.length; i++) {
     var r = shown[i];
-    html += '<tr' + (r.loc ? ' class="local"' : '') + '>' +
+    html += '<tr>' +
       '<td class="tight">' + esc(r.d) + (r.inf ? '<span class="sub">inferred</span>' : '') + '</td>' +
       '<td class="tight"><span class="chip">' + esc(r.c) + '</span></td>' +
       '<td class="tight">' + (r.hn ? esc(r.hn) : '<span class="note" title="The old sheets did not record who handled each pitch">not recorded</span>') + '</td>' +
@@ -1002,7 +1005,7 @@ function renderLog() {
         : '<span class="trunc">' + esc(r.r || '—') + '</span>') + '</td>' +
       '<td class="tight">' + esc(r.p || '—') + '</td>' +
       '<td class="tight"><span class="chip" style="color:' + (SCOLOR[r.s] || 'var(--muted)') + '"><i></i>' + esc(r.s || 'Unspecified') + '</span></td>' +
-      '<td class="tight">' + (r.loc ? '<span class="note">added here</span>' : r.li != null ? '<span class="chip">from lead gen</span>' : '<span class="note">untraced</span>') + '</td>' +
+      '<td class="tight">' + (r.li != null ? '<span class="chip">from lead gen</span>' : '<span class="note">untraced</span>') + '</td>' +
       '<td>' + (r.e ? esc(r.e) : '<span class="note">—</span>') + '</td>' +
       (can('edit') ? '<td class="tight"><button class="btn sm" data-i="' + i + '">Edit</button> <button class="btn sm danger" data-del="' + i + '">Delete</button>' +
         (r.ed ? '<span class="sub">edited by ' + esc(r.ed.by) + '</span>' : '') + '</td>' : '') + '</tr>';
@@ -1013,27 +1016,26 @@ function renderLog() {
   for (var q = 0; q < eb.length; q++) eb[q].onclick = function () { openPitch(S.shownRows[+this.dataset.i]); };
   var db = $('logTable').querySelectorAll('button[data-del]');
   for (var w = 0; w < db.length; w++) db[w].onclick = function () { deletePitch(S.shownRows[+this.dataset.del]); };
-  $('logMore').style.display = rows.length > S.logLimit ? '' : 'none';
-  $('logMore').textContent = 'Show more (' + n0(rows.length - S.logLimit) + ' hidden)';
+  var hidden = page.count - shown.length;
+  $('logMore').style.display = hidden > 0 ? '' : 'none';
+  $('logMore').textContent = 'Show more (' + n0(hidden) + ' more)';
 }
 
+// The filter choices are fixed lists now: the rows are no longer all in the
+// browser to read them from.
 function fillLogFilters() {
-  var rows = currentRows(), st = {}, pl = {}, hd = {}, i;
-  for (i = 0; i < rows.length; i++) {
-    st[rows[i].s || 'Unspecified'] = 1;
-    pl[rows[i].p || 'Unspecified'] = 1;
-    hd[rows[i].hn || 'Not recorded'] = 1;
-  }
-  function fill(sel, map, label) {
+  function fill(sel, options, label) {
     var cur = sel.value || 'ALL';
-    sel.innerHTML = '<option value="ALL">' + label + '</option>' +
-      Object.keys(map).sort().map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('');
+    sel.innerHTML = '<option value="ALL">' + label + '</option>' + options.map(function (o) {
+      return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>';
+    }).join('');
     sel.value = cur;
     if (!sel.value) sel.value = 'ALL';
   }
-  fill($('logS'), st, 'All statuses');
-  fill($('logP'), pl, 'All platforms');
-  fill($('logH'), hd, 'All handlers');
+  fill($('logS'), STATUS_CHOICES.map(function (st) { return [st, st === 'Unspecified' ? 'No status' : st]; }), 'All statuses');
+  fill($('logP'), PITCH_PLATFORMS.map(function (p) { return [p, p]; }).concat([['Unspecified', 'No platform']]), 'All platforms');
+  var people = (S.people || []).filter(function (p) { return p.role === 'sales' || p.role === 'mgp'; });
+  fill($('logH'), [['NONE', 'Not recorded']].concat(people.map(function (p) { return [p.id, p.display_name]; })), 'All handlers');
 }
 
 // ---------------------------------------------------------------- pipeline
@@ -1043,12 +1045,20 @@ function daysSince(iso) {
 }
 
 function renderPipeline() {
-  if (!S.logs[codes()[0]]) {
+  var key = codes().join(',');
+  if (!S.live || S.live.key !== key) {
     $('pipeTable').innerHTML = '<tbody><tr><td class="loadnote">Loading…</td></tr></tbody>';
-    loadLogs(function () { renderPipeline(); });
+    var seq = (S.liveSeq = (S.liveSeq || 0) + 1);
+    dbLivePitches(codes(), LIVE).then(function (rows) {
+      if (seq !== S.liveSeq) return;
+      S.live = { key: key, rows: rows };
+      if (S.page === 'pipeline') renderPipeline();
+    }).catch(function (e) {
+      $('pipeTable').innerHTML = '<tbody><tr><td class="empty">Could not load the pipeline: ' + esc(e.message || e) + '</td></tr></tbody>';
+    });
     return;
   }
-  var rows = currentRows().filter(function (r) { return LIVE.indexOf(r.s) >= 0; });
+  var rows = S.live.rows.filter(function (r) { return S.m === 'ALL' || r.d.slice(0, 7) === S.m; });
   var stages = {}, buckets = { '0–7': 0, '8–14': 0, '15–30': 0, '31–60': 0, '60+': 0 }, due = [];
   var today = new Date().toISOString().slice(0, 10);
 
@@ -1398,7 +1408,7 @@ async function loadAll() {
   applyOwners(res[0]);
   Object.keys(res[1]).forEach(function (k) { TARGETS[k] = res[1][k]; });
   S.sum = res[2]; S.quality = res[3] || emptyQuality(); S.smmBase = res[4]; S.evals = res[5];
-  S.logs = {}; S.leads = null; S.c = 'ALL'; S.m = 'ALL'; S.page = homePage();
+  invalidatePitches(); S.leads = null; S.c = 'ALL'; S.m = 'ALL'; S.page = homePage();
   mergeSocial();
 }
 
@@ -1427,6 +1437,7 @@ function afterLoad() {
   $('uRole').textContent = ROLES[S.role].label;
   $('acctMail').textContent = S.user.email;
 
+  fillLogFilters();
   $('selM').innerHTML = '<option value="ALL">All months</option>' +
     availableMonths().map(function (m) { return '<option value="' + m + '">' + monthLabel(m) + '</option>'; }).join('');
   fillContractorSelect();
@@ -1638,9 +1649,15 @@ async function savePitch(another) {
     return;
   }
   $('pmSave').disabled = $('pmAnother').disabled = false;
-  delete S.logs[f.contractor_code];
-  if (row) delete S.logs[row.c];
-  S.logLimit = 200;
+  S.live = null;
+  if (row && S.logPage) {
+    // an edit: fetch just that row again and put it back where it was
+    var fresh = await dbPitchById(row.id).catch(function () { return null; });
+    var at = S.logPage.rows.indexOf(row);
+    if (fresh && at >= 0) S.logPage.rows[at] = fresh; else S.logPage = null;
+  } else {
+    S.logPage = null;                             // a new pitch: reload the first page
+  }
   if (another) {
     // keep what usually repeats (contractor, date, platform, status), clear the rest
     ['pmN', 'pmE', 'pmCo', 'pmR', 'pmL', 'pmFu', 'pmNt'].forEach(function (id) { $(id).value = ''; });
@@ -1670,12 +1687,15 @@ async function deletePitch(row) {
   if (!window.confirm('Delete this pitch?\n\n' + what + '\n\nIt disappears from every figure and list. MGP or Admin can restore it from Manage.')) return;
   try { await dbSetDeleted(row.id, true); }
   catch (e) { toast('Could not delete it: ' + (e.message || e)); return; }
-  var list = S.logs[row.c];
-  if (list && list.indexOf(row) >= 0) list.splice(list.indexOf(row), 1);
+  if (S.logPage && S.logPage.rows.indexOf(row) >= 0) {
+    S.logPage.rows.splice(S.logPage.rows.indexOf(row), 1);
+    S.logPage.count--;
+  }
+  S.live = null;
   await refreshSummary();
   toast('Pitch deleted.', 'Undo', async function () {
     try { await dbSetDeleted(row.id, false); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
-    delete S.logs[row.c];
+    invalidatePitches();
     await refreshSummary();
   });
 }
@@ -1695,7 +1715,7 @@ function renderDeleted() {
         var item = S.deletedItems[+this.dataset.restore];
         try { await dbRestore(item); }
         catch (e) { $('mgMsg').textContent = 'Could not restore it: ' + (e.message || e); return; }
-        S.logs = {}; S.leads = null;
+        invalidatePitches(); S.leads = null;
         if (item.kind === 'social') { S.smmBase = await dbSocial(); mergeSocial(); }
         $('mgMsg').textContent = 'Restored. It is back in every figure.';
         await refreshSummary();
@@ -2148,11 +2168,11 @@ function boot() {
 
   $('selC').onchange = function () { S.c = this.value; S.logLimit = 200; fillLogFilters(); render(); };
   $('selM').onchange = function () { S.m = this.value; S.logLimit = 200; render(); };
-  $('logQ').oninput = function () { S.logLimit = 200; renderLog(); };
+  $('logQ').oninput = function () { clearTimeout(S.searchTimer); S.searchTimer = setTimeout(renderLog, 300); };
   $('logS').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logP').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logH').onchange = function () { S.logLimit = 200; renderLog(); };
-  $('logMore').onclick = function () { S.logLimit += 200; renderLog(); };
+  $('logMore').onclick = function () { loadLogPage(true); };
   $('lgView').onchange = function () { S.leadLimit = 100; renderLeadTable(); };
   $('lgQ').oninput = function () { S.leadLimit = 100; renderLeadTable(); };
   $('lgMore').onclick = function () { S.leadLimit += 100; renderLeadTable(); };

@@ -87,6 +87,47 @@ async function dbPitches(code) {
   return rows.map(mapPitch);
 }
 
+function nextMonth(m) {
+  var y = +m.slice(0, 4), mo = +m.slice(5, 7) + 1;
+  if (mo === 13) { y++; mo = 1; }
+  return y + '-' + (mo < 10 ? '0' : '') + mo + '-01';
+}
+
+// One page of the pitch log, filtered and sorted by the database, plus how many
+// rows match in total. Only what is on screen crosses the network.
+async function dbPitchPage(f, offset, limit) {
+  var q = sb.from('gr_pitches').select(PITCH_COLS, { count: 'exact' })
+    .in('contractor_code', f.codes).is('deleted_at', null);
+  if (f.month !== 'ALL') q = q.gte('pitched_on', f.month + '-01').lt('pitched_on', nextMonth(f.month));
+  if (f.status === 'Unspecified') q = q.is('status', null); else if (f.status !== 'ALL') q = q.eq('status', f.status);
+  if (f.platform === 'Unspecified') q = q.is('platform', null); else if (f.platform !== 'ALL') q = q.eq('platform', f.platform);
+  if (f.handler === 'NONE') q = q.is('handled_by', null); else if (f.handler !== 'ALL') q = q.eq('handled_by', f.handler);
+  var term = (f.q || '').replace(/["\\,()*%]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (term) {
+    q = q.or(['company', 'role_title', 'email', 'contact_name'].map(function (c) {
+      return c + '.ilike."*' + term + '*"';
+    }).join(','));
+  }
+  var res = await q.order('pitched_on', { ascending: false }).order('id', { ascending: false }).range(offset, offset + limit - 1);
+  if (res.error) throw res.error;
+  return { rows: res.data.map(mapPitch), count: res.count || 0 };
+}
+
+async function dbPitchById(id) {
+  var row = await ok(await sb.from('gr_pitches').select(PITCH_COLS).eq('id', id).maybeSingle());
+  return row ? mapPitch(row) : null;
+}
+
+// The pipeline needs only open prospects, and only the columns it shows.
+async function dbLivePitches(codeList, statuses) {
+  var rows = await fetchAll(function () {
+    return sb.from('gr_pitches').select('id,contractor_code,pitched_on,date_inferred,status,company,role_title,follow_up_on')
+      .in('contractor_code', codeList).is('deleted_at', null).in('status', statuses)
+      .order('pitched_on', { ascending: false }).order('id', { ascending: false });
+  });
+  return rows.map(mapPitch);
+}
+
 async function dbPitchHistory(id) {
   var rows = await ok(await sb.from('gr_pitch_events').select('from_status,to_status,by_user,at')
     .eq('pitch_id', id).order('at', { ascending: false }).limit(6));
