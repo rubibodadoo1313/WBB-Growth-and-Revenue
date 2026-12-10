@@ -966,10 +966,11 @@ function currentRows() {
 
 function filteredRows() {
   var q = ($('logQ').value || '').toLowerCase().trim();
-  var st = $('logS').value, pl = $('logP').value;
+  var st = $('logS').value, pl = $('logP').value, hd = $('logH').value;
   return currentRows().filter(function (r) {
     if (st && st !== 'ALL' && (r.s || 'Unspecified') !== st) return false;
     if (pl && pl !== 'ALL' && (r.p || 'Unspecified') !== pl) return false;
+    if (hd && hd !== 'ALL' && (r.hn || 'Not recorded') !== hd) return false;
     if (q) {
       var hay = ((r.co || '') + ' ' + (r.r || '') + ' ' + (r.e || '') + ' ' + (r.n || '')).toLowerCase();
       if (hay.indexOf(q) < 0) return false;
@@ -987,7 +988,7 @@ function renderLog() {
   var rows = filteredRows();
   $('logCount').textContent = n0(rows.length) + ' rows';
   var shown = rows.slice(0, S.logLimit);
-  var html = '<thead><tr><th>Date</th><th>Contractor</th><th>Company</th><th>Role</th>' +
+  var html = '<thead><tr><th>Date</th><th>Contractor</th><th>Handler</th><th>Company</th><th>Role</th>' +
     '<th>Platform</th><th>Status</th><th>Lead</th><th>Contact</th>' + (can('edit') ? '<th></th>' : '') + '</tr></thead><tbody>';
   S.shownRows = shown;
   for (var i = 0; i < shown.length; i++) {
@@ -995,6 +996,7 @@ function renderLog() {
     html += '<tr' + (r.loc ? ' class="local"' : '') + '>' +
       '<td class="tight">' + esc(r.d) + (r.inf ? '<span class="sub">inferred</span>' : '') + '</td>' +
       '<td class="tight"><span class="chip">' + esc(r.c) + '</span></td>' +
+      '<td class="tight">' + (r.hn ? esc(r.hn) : '<span class="note" title="The old sheets did not record who handled each pitch">not recorded</span>') + '</td>' +
       '<td>' + (r.co ? esc(r.co) : '<span class="note">—</span>') + '</td>' +
       '<td>' + (r.l ? '<a class="lnk" href="' + esc(r.l) + '" target="_blank" rel="noopener"><span class="trunc">' + esc(r.r || 'link') + '</span></a>'
         : '<span class="trunc">' + esc(r.r || '—') + '</span>') + '</td>' +
@@ -1016,10 +1018,11 @@ function renderLog() {
 }
 
 function fillLogFilters() {
-  var rows = currentRows(), st = {}, pl = {}, i;
+  var rows = currentRows(), st = {}, pl = {}, hd = {}, i;
   for (i = 0; i < rows.length; i++) {
     st[rows[i].s || 'Unspecified'] = 1;
     pl[rows[i].p || 'Unspecified'] = 1;
+    hd[rows[i].hn || 'Not recorded'] = 1;
   }
   function fill(sel, map, label) {
     var cur = sel.value || 'ALL';
@@ -1030,6 +1033,7 @@ function fillLogFilters() {
   }
   fill($('logS'), st, 'All statuses');
   fill($('logP'), pl, 'All platforms');
+  fill($('logH'), hd, 'All handlers');
 }
 
 // ---------------------------------------------------------------- pipeline
@@ -1537,9 +1541,19 @@ function openPitch(row) {
   var fallback = codes().length === 1 ? codes()[0] : choices[0];
   $('pmTitle').textContent = row ? 'Edit pitch · ' + row.c : 'Add a pitch';
   $('pmC').innerHTML = choices.map(function (c) {
-    return '<option value="' + c + '"' + ((row ? row.c : fallback) === c ? ' selected' : '') + '>' + c +
-      (CONTRACTORS[c] ? ' · ' + esc(CONTRACTORS[c].manager) : '') + '</option>';
+    return '<option value="' + c + '"' + ((row ? row.c : fallback) === c ? ' selected' : '') + '>' + c + '</option>';
   }).join('');
+  // Anyone who pitches can be named, so whoever covers for an absent colleague
+  // logs the work under their own name. A person who has left stays selectable
+  // only on the rows already credited to them.
+  var people = handlerChoices(row ? row.h : null);
+  var pick = row ? (row.h || '') : defaultHandler($('pmC').value);
+  $('pmH').innerHTML = '<option value="">Not recorded</option>' + people.map(function (p) {
+    return '<option value="' + p.id + '"' + (pick === p.id ? ' selected' : '') + '>' + esc(p.display_name) + (p.active ? '' : ' (left)') + '</option>';
+  }).join('');
+  S.handlerTouched = !!row;
+  $('pmH').onchange = function () { S.handlerTouched = true; };
+  $('pmC').onchange = function () { if (!S.handlerTouched) $('pmH').value = defaultHandler(this.value); };
   var plat = row ? row.p : '';
   $('pmP').innerHTML = '<option value="">Choose…</option>' + PITCH_PLATFORMS.map(function (p) {
     return '<option' + (plat === p ? ' selected' : '') + '>' + p + '</option>';
@@ -1570,6 +1584,21 @@ function openPitch(row) {
   }
 }
 
+function handlerChoices(current) {
+  return (S.people || []).filter(function (p) {
+    return (p.role === 'sales' || p.role === 'mgp') && (p.active || p.id === current);
+  });
+}
+
+// A sales person adding a pitch is usually its handler; otherwise suggest
+// whoever looks after the contractor. Either can be changed.
+function defaultHandler(code) {
+  if (S.role === 'sales' && S.user) return S.user.id;
+  var owner = CONTRACTORS[code] && CONTRACTORS[code].manager;
+  var match = handlerChoices(null).filter(function (p) { return p.display_name === owner; })[0];
+  return match ? match.id : '';
+}
+
 function markBad(ids) {
   ['pmCf', 'pmDf', 'pmEf', 'pmCof', 'pmRf', 'pmLf'].forEach(function (id) { $(id).classList.toggle('bad', ids.indexOf(id) >= 0); });
 }
@@ -1584,7 +1613,8 @@ async function savePitch(another) {
     company: $('pmCo').value.trim() || null, platform: $('pmP').value || null,
     role_title: $('pmR').value.trim() || null, link: link || null,
     status: $('pmS').value === 'Unspecified' ? null : $('pmS').value,
-    notes: $('pmNt').value.trim() || null, follow_up_on: $('pmFu').value || null
+    notes: $('pmNt').value.trim() || null, follow_up_on: $('pmFu').value || null,
+    handled_by: $('pmH').value || null
   };
   if (!f.contractor_code) { bad.push('pmCf'); problems.push('pick a contractor'); }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.pitched_on)) { bad.push('pmDf'); problems.push('pick a date'); }
@@ -2121,6 +2151,7 @@ function boot() {
   $('logQ').oninput = function () { S.logLimit = 200; renderLog(); };
   $('logS').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logP').onchange = function () { S.logLimit = 200; renderLog(); };
+  $('logH').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logMore').onclick = function () { S.logLimit += 200; renderLog(); };
   $('lgView').onchange = function () { S.leadLimit = 100; renderLeadTable(); };
   $('lgQ').oninput = function () { S.leadLimit = 100; renderLeadTable(); };

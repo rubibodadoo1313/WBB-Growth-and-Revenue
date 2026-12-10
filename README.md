@@ -162,8 +162,11 @@ What MGP and Admin can change (all saved in this browser, laid over the
 imported data, stamped with who and when, and undoable):
 
 - **Pitch Log → + Add pitch / Edit**: one form, one field per column of the old
-  Outreach Log (contractor, date, name, email, company, platform, role, link,
-  status, notes, follow-up date). Week # is shown, worked out from the date, never
+  Outreach Log (contractor, handler, date, name, email, company, platform, role,
+  link, status, notes, follow-up date). The contractor is whose account it is
+  under; the handler is who did the work, so whoever covers for an absent
+  colleague logs it under their own name. Imported pitches show the handler as
+  "not recorded". Person-level figures still follow contractor ownership. Week # is shown, worked out from the date, never
   typed. Figures everywhere recompute from the change.
 - **Social → Log a day**: one platform, one day. Blanks stay blank.
 - **Manage**: monthly targets, and which contractor sits with Apple or Dansh

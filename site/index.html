@@ -272,6 +272,7 @@
       <input class="f" id="logQ" placeholder="Search company, role, email…" style="min-width:240px">
       <select class="f" id="logS"></select>
       <select class="f" id="logP"></select>
+      <select class="f" id="logH" title="Handler"></select>
       <span class="grow"></span>
       <span class="chip" id="logCount">—</span>
     </div>
@@ -335,19 +336,20 @@
     <form id="pmForm" style="padding:18px" novalidate autocomplete="off">
       <div class="fgrid pmgrid">
         <label class="fld" id="pmCf"><span>Contractor *</span><select class="f" id="pmC"></select></label>
+        <label class="fld"><span>Handler</span><select class="f" id="pmH"></select></label>
         <label class="fld" id="pmDf"><span>Date *</span><input class="f" type="date" id="pmD"></label>
         <label class="fld"><span>Week #</span><input class="f" id="pmW" readonly tabindex="-1" aria-describedby="pmHint"></label>
+        <label class="fld"><span>Status</span><select class="f" id="pmS"></select></label>
+        <label class="fld"><span>Follow-up date</span><input class="f" type="date" id="pmFu"></label>
         <label class="fld"><span>Name</span><input class="f" id="pmN"></label>
         <label class="fld" id="pmEf"><span>Email</span><input class="f" type="email" id="pmE"></label>
         <label class="fld" id="pmCof"><span>Company</span><input class="f" id="pmCo"></label>
         <label class="fld"><span>Platform</span><select class="f" id="pmP"></select></label>
         <label class="fld" id="pmRf"><span>Role</span><input class="f" id="pmR"></label>
-        <label class="fld"><span>Status</span><select class="f" id="pmS"></select></label>
-        <label class="fld wide" id="pmLf"><span>Link</span><input class="f" type="url" id="pmL" placeholder="https://…"></label>
-        <label class="fld"><span>Follow-up date</span><input class="f" type="date" id="pmFu"></label>
+        <label class="fld" id="pmLf"><span>Link</span><input class="f" type="url" id="pmL" placeholder="https://…"></label>
         <label class="fld wide"><span>Notes</span><textarea class="evtext" id="pmNt" rows="3"></textarea></label>
       </div>
-      <p class="note" id="pmHint" style="margin-top:12px">Week # is worked out from the date, so the two can never disagree. Give at least a company, a role or a link.</p>
+      <p class="note" id="pmHint" style="margin-top:12px">The contractor is whose account the pitch is under; the handler is who did the work (whoever covered, if someone was away). Week # is worked out from the date. Give at least a company, a role or a link.</p>
       <p class="note" id="pmHist" style="margin-top:10px"></p>
       <button type="submit" hidden></button>
     </form>

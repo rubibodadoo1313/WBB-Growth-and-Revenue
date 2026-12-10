@@ -67,13 +67,14 @@ async function dbQuality() {
 // ---- pitches
 
 var PITCH_COLS = 'id,contractor_code,pitched_on,date_inferred,platform,status,company,role_title,email,' +
-  'contact_name,link,notes,follow_up_on,lead_id,updated_by,updated_at';
+  'contact_name,link,notes,follow_up_on,lead_id,handled_by,updated_by,updated_at';
 
 function mapPitch(x) {
   return {
     id: x.id, c: x.contractor_code, d: x.pitched_on, inf: x.date_inferred ? 1 : 0, p: x.platform,
     s: x.status, co: x.company, r: x.role_title, e: x.email, n: x.contact_name, l: x.link,
     nt: x.notes, fu: x.follow_up_on, li: x.lead_id,
+    h: x.handled_by || null, hn: x.handled_by ? nameOf(x.handled_by) : null,   // who handled it; null on imported rows
     ed: x.updated_by ? { by: nameOf(x.updated_by), at: (x.updated_at || '').slice(0, 16).replace('T', ' ') } : null
   };
 }
