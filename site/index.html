@@ -115,7 +115,7 @@
     <div class="card" style="margin-top:16px">
       <h2>Monthly target attainment <span class="n" id="perfMonthNote"></span></h2>
       <div id="perfTargets"></div>
-      <p class="note" style="margin-top:12px">Targets are the old workbook’s (400 pitches, 15 calls, 2 closes a contractor a month). They predate the new roles and disagree with the KPI document, so read them as placeholders. Which contractor belongs to Apple and which to Temporary Dansh is an assumption until the team confirms it.</p>
+      <p class="note" style="margin-top:12px">Targets are the old workbook’s (400 pitches, 15 calls, 2 closes a contractor a month). They predate the new roles and disagree with the KPI document, so read them as placeholders. Who looks after each contractor is set under Manage → Contractors.</p>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>Weekly breakdown</h2>
@@ -239,29 +239,30 @@
 
   <section class="panel" id="p-manage">
     <div class="phead">
-      <div><h1>Manage</h1><p>Targets, who looks after which contractor, and who has an account.</p></div>
+      <div><h1>Manage</h1><p>Targets, contractors and the team.</p></div>
     </div>
-    <p class="note" id="mgMsg" style="margin-bottom:12px"></p>
-    <div class="grid g2">
-      <div class="card">
-        <h2>Monthly targets <span class="n">Per contractor</span></h2>
-        <div class="fgrid" id="mgTargets"></div>
-        <p class="note" style="margin-top:12px">Placeholders taken from the old sheets. They predate the new roles and disagree with the KPI document.</p>
-      </div>
-      <div class="card">
-        <h2>Contractor owners <span class="n">Who pitches under each</span></h2>
-        <div class="fgrid" id="mgOwners"></div>
-      </div>
+    <p class="note" id="mgMsg" style="margin-bottom:12px" role="status"></p>
+    <div class="card">
+      <h2>Monthly targets <span class="n">Per contractor</span></h2>
+      <div class="fgrid" id="mgTargets"></div>
+      <p class="note" style="margin-top:12px">Placeholders taken from the old sheets. They predate the new roles and disagree with the KPI document.</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Contractors <span class="n">Whose account each pitch is under</span></h2>
+      <div class="toolbar"><button class="btn primary sm" id="mgAddC" type="button">+ Add contractor</button></div>
+      <div class="tablewrap"><table id="mgContractors"></table></div>
+      <p class="note" style="margin-top:12px">Changing who looks after a contractor closes the old assignment and opens a new one from today, so who looked after it before stays on record. A contractor with pitches is never deleted: stop tracking it instead.</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Team <span class="n">Everyone who can sign in</span></h2>
+      <div class="toolbar"><button class="btn primary sm" id="mgAddM" type="button">+ Add team member</button></div>
+      <div class="tablewrap"><table id="mgTeam"></table></div>
+      <p class="note" style="margin-top:12px">Adding someone puts their email on the sign-in list; their login is then created in Supabase (Authentication → Users → Add user). Marking someone as left stops them signing in, and work already credited to them keeps their name. Leaders and admins are changed by the admin only.</p>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>Deleted <span class="n">Pitches, leads and social days, newest first</span></h2>
       <div id="mgDeleted"></div>
       <p class="note" style="margin-top:12px">Deleting only hides a row. Restore it here and it returns to every figure.</p>
-    </div>
-    <div class="card" style="margin-top:16px">
-      <h2>Accounts <span class="n">Read-only</span></h2>
-      <div id="mgAccounts"></div>
-      <p class="note" style="margin-top:12px">Accounts are created, reset and removed by the admin in the Supabase dashboard. A new person's profile appears here as soon as their login exists.</p>
     </div>
   </section>
 
@@ -378,6 +379,22 @@
       <span class="note" id="pwMsg"></span><span style="flex:1"></span>
       <button class="btn" id="pwCancel">Cancel</button>
       <button class="btn primary" id="pwSave">Change password</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="mgModal">
+  <div class="mbody">
+    <div class="mhead"><b id="mmTitle"></b><button class="btn ghost sm" id="mmX" type="button" aria-label="Close">✕</button></div>
+    <form id="mmForm" style="padding:18px" novalidate autocomplete="off">
+      <div class="fgrid" id="mmBody"></div>
+      <p class="note" id="mmHint" style="margin-top:12px"></p>
+      <button type="submit" hidden></button>
+    </form>
+    <div class="mfoot">
+      <span class="note" id="mmMsg" role="alert"></span><span style="flex:1"></span>
+      <button class="btn" id="mmCancel" type="button">Cancel</button>
+      <button class="btn primary" id="mmSave" type="button">Save</button>
     </div>
   </div>
 </div>

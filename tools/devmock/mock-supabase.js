@@ -39,7 +39,8 @@
     var codes = ['AB', 'HFC', 'KPK', 'MAP'];
     return Promise.all([getJson('summary.json'), getJson('quality.json'), getJson('smm.json')]).then(function (r) {
       var out = {
-        gr_profiles: PEOPLE.slice(), gr_targets: [],
+        gr_profiles: PEOPLE.slice(), gr_targets: [], invites: [],
+        gr_contractors: [['AB', 1], ['DCA', 0], ['HFC', 1], ['KPK', 1], ['MAP', 1], ['PNL', 0]].map(function (c) { return { code: c[0], name: c[0], tracked: !!c[1] }; }),
         gr_assignments: [['HFC', 'u-apple'], ['MAP', 'u-apple'], ['AB', 'u-dansh'], ['KPK', 'u-dansh']].map(function (a) { return { contractor_code: a[0], person_id: a[1], kind: 'owner', starts_on: '2026-06-01', ends_on: null }; }), gr_pitch_events: [], gr_evaluations: [],
         gr_pitches: [], gr_social_daily: [], gr_leads: [], gr_import_stats: []
       };
@@ -108,6 +109,7 @@
     var q = this;
     return load().then(function (d) {
       if (q.rpcName === 'gr_dashboard_summary') return summaryFor(d);
+      if (q.rpcName && q.rpcName !== 'gr_lead_rows') return teamRpc(d, q.rpcName, q.rpcArgs);
       var rows = q.rpcName === 'gr_lead_rows' ? leadRows(d) : (d[q.table] || []), hit;
       if (q.op === 'insert') {
         var made = [];
@@ -172,6 +174,37 @@
     });
   }
 
+  // The Manage functions, with the same permission rules as the database.
+  function teamRpc(d, name, a) {
+    var err = function (m) { return { data: null, error: { message: m } }; };
+    if (!STAFF) return name === 'gr_team' ? { data: [], error: null } : err('Only the admin or the team leader can change the team.');
+    var guard = function (role) { return (role === 'admin' || role === 'mgp') && ROLE !== 'admin'; };
+    if (name === 'gr_team') {
+      var rows = d.gr_profiles.map(function (p) { return { id: p.id, name: p.display_name, role: p.role, active: p.active, email: p.display_name.toLowerCase().replace(/ /g, '.') + '@example.test', status: p.active ? 'active' : 'left' }; });
+      d.invites.forEach(function (i) { rows.push({ id: null, name: i.name, role: i.role, active: true, email: i.email, status: 'waiting' }); });
+      return { data: rows, error: null };
+    }
+    if (name === 'gr_add_member') {
+      if (guard(a.p_role)) return err('Only the admin can add or change a Leader or an Admin.');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.p_email || '')) return err('That email does not look right.');
+      if (d.gr_profiles.some(function (p) { return p.active && p.display_name.toLowerCase() === a.p_name.toLowerCase(); })) return err('Someone on the team already has the name ' + a.p_name + '.');
+      d.invites.push({ email: a.p_email.toLowerCase(), name: a.p_name, role: a.p_role });
+      return { data: 'waiting', error: null };
+    }
+    var target = d.gr_profiles.filter(function (p) { return p.id === a.p_id; })[0];
+    if (name === 'gr_rename_member') {
+      if (target.id !== ME && guard(target.role)) return err('Only the admin can add or change a Leader or an Admin.');
+      target.display_name = a.p_name; return { data: null, error: null };
+    }
+    if (name === 'gr_set_member_active') {
+      if (guard(target.role)) return err('Only the admin can add or change a Leader or an Admin.');
+      if (target.id === ME) return err('You cannot mark yourself as left.');
+      target.active = a.p_active; return { data: null, error: null };
+    }
+    if (name === 'gr_remove_invite') { d.invites = d.invites.filter(function (i) { return i.email !== a.p_email; }); return { data: null, error: null }; }
+    return err('unknown rpc ' + name);
+  }
+
   function summaryFor(d) {
     if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return { data: null, error: { code: '42501', message: 'not allowed' } };
     if (ROLE === 'leadgen') {
@@ -184,7 +217,7 @@
 
   var client = {
     from: function (t) { return new Query(t); },
-    rpc: function (name) { var q = new Query(null); q.rpcName = name; return q; },
+    rpc: function (name, args) { var q = new Query(null); q.rpcName = name; q.rpcArgs = args || {}; return q; },
     auth: null
   };
 

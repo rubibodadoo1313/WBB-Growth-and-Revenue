@@ -9,30 +9,12 @@
 
 // ---------------------------------------------------------------- reference
 
-// Who does what. Rey sources leads; Apple and a temporary stand-in for Dansh
-// (who has left) pitch them under the contractors they look after; MGP supervises and pitches occasionally; Noe
-// runs the social channels. Contractors are a filter, never a page of their
-// own, so DCA and PNL cannot render as empty scorecards next to the tracked
-// four.
-//
-// ASSUMED, NOT CONFIRMED: which contractor sits with Apple and which with
-// the stand-in. HFC and MAP were Apple's before the roles changed; AB and KPK were
-// Dansh's and are held by "Temporary Dansh" until a permanent person is named. Edit
-// the codes here the moment the team says otherwise - nothing else changes.
-var OWNERS = {
-  Apple: { role: 'Sales', codes: ['HFC', 'MAP'] },
-  'Temporary Dansh': { role: 'Sales', codes: ['AB', 'KPK'] }
-};
-var SALES_CODES = ['AB', 'HFC', 'KPK', 'MAP'];
-
-var CONTRACTORS = {
-  AB:  { name: 'AB',  manager: 'Temporary Dansh', tracked: true },
-  KPK: { name: 'KPK', manager: 'Temporary Dansh', tracked: true },
-  HFC: { name: 'HFC', manager: 'Apple', tracked: true },
-  MAP: { name: 'MAP', manager: 'Apple', tracked: true },
-  DCA: { name: 'DCA', manager: 'MGP',   tracked: false },
-  PNL: { name: 'PNL', manager: 'MGP',   tracked: false }
-};
+// Who does what comes from the database: the contractors, who looks after
+// each one, and the people on the team (Manage edits all three). Contractors
+// are a filter, never a page of their own, and only tracked ones appear.
+var OWNERS = {};          // person name -> { codes: [contractors they look after] }
+var SALES_CODES = [];     // tracked contractor codes, e.g. AB, HFC, KPK, MAP
+var CONTRACTORS = {};     // code -> { name, full, tracked, manager }
 
 // Monthly targets per contractor, taken from the TARGET column of the old
 // Weekly Overview sheets. They disagree with the KPI document (25 calls and
@@ -41,6 +23,19 @@ var CONTRACTORS = {
 var TARGETS = { outreach: 400, responded: 50, warm: 150, calls: 15, closed: 2 };
 
 var CCOLOR = { AB: 'var(--orange)', HFC: 'var(--blue)', KPK: 'var(--green)', MAP: 'var(--violet)' };
+var EXTRA_COLORS = ['var(--amber)', 'var(--red)', 'var(--slate)', 'var(--orange-light)'];
+// A contractor added later gets the next colour in turn, always the same one.
+function ccolor(code) {
+  if (CCOLOR[code]) return CCOLOR[code];
+  var i = SALES_CODES.filter(function (c) { return !CCOLOR[c]; }).indexOf(code);
+  return EXTRA_COLORS[(i < 0 ? 0 : i) % EXTRA_COLORS.length];
+}
+
+// Names of the active people in a role, for page captions.
+function namesOf(role) {
+  return (S.people || []).filter(function (p) { return p.active && p.role === role; })
+    .map(function (p) { return p.display_name; }).join(' & ');
+}
 
 var RESPONDED = ['Replied', 'Warm Lead', 'Scheduled DC', 'Closed'];
 var WARM = ['Warm Lead', 'Scheduled DC', 'Closed'];
@@ -333,7 +328,7 @@ function renderOverview() {
 
   var perLead = lt.pitched ? (lt.pitches / lt.pitched).toFixed(1) : null;
   $('ovKpis').innerHTML = (staff
-    ? kpi('Leads sourced', n0(lt.n), 'Rey · ' + pct1(lt.pitched, lt.n) + ' reached sales') +
+    ? kpi('Leads sourced', n0(lt.n), (namesOf('leadgen') || 'Lead gen') + ' · ' + pct1(lt.pitched, lt.n) + ' reached sales') +
       kpi('Pitches', n0(t.outreach), perLead && S.c === 'ALL' ? perLead + ' per lead pitched' : 'lead × contractor', 'var(--slate)')
     : kpi('Pitches', n0(t.outreach), 'across ' + codes().join(' + '), 'var(--slate)') +
       kpi('Lost', n0(t.lost), pct1(t.lost, t.outreach) + ' of pitches', 'var(--red)')) +
@@ -346,7 +341,7 @@ function renderOverview() {
   var labels = months.map(monthLabel);
   var series = codes().map(function (code) {
     return {
-      name: code + ' pitches', color: CCOLOR[code] || 'var(--orange)',
+      name: code + ' pitches', color: ccolor(code),
       values: months.map(function (m) {
         var n = 0, i;
         for (i = 0; i < S.sum.facts.length; i++) {
@@ -445,20 +440,32 @@ function teamCards() {
   });
   noeLines.push(['Reach logged', n0(sm.reach)]);
 
-  return teamCard('Rey', 'Lead generation', [
+  function active(role) {
+    return (S.people || []).filter(function (p) { return p.active && p.role === role; });
+  }
+  var html = '';
+  active('leadgen').forEach(function (p) {
+    html += teamCard(p.display_name, 'Lead generation', [
       ['Leads sourced', n0(lt.n)],
       ['Per active day', dayN ? n0(Math.round(leadSum / dayN)) : '—'],
       ['Reached sales', pct1(lt.pitched, lt.n)],
       ['Produced a reply', pct1(lt.replied, lt.pitched) + ' <span class="note">of pitched</span>']
-    ]) +
-    salesCard('Apple') + salesCard('Temporary Dansh') +
-    teamCard('MGP', 'Leader · supervises sales', [
+    ]);
+  });
+  Object.keys(OWNERS).sort().forEach(function (name) {
+    if (OWNERS[name].codes.length) html += salesCard(name);
+  });
+  active('mgp').forEach(function (p) {
+    html += teamCard(p.display_name, 'Leader · supervises sales', [
       ['Team pitches', n0(all.outreach)],
       ['Team replies', pct1(all.responded, all.outreach)],
-      ['Team closes', n0(all.closed)],
-      ['Her own pitches', '<span class="note">not tracked</span>']
-    ], 'No sheet records the pitches MGP sends herself, and the DCA and PNL logs were not in the export. This card fills in once either exists.') +
-    teamCard('Noe', 'Brand & social media', noeLines, sm.note);
+      ['Team closes', n0(all.closed)]
+    ], 'Pitches she handles herself carry her name in the Pitch Log\'s Handler column.');
+  });
+  active('smm').forEach(function (p) {
+    html += teamCard(p.display_name, 'Brand & social media', noeLines, sm.note);
+  });
+  return html;
 }
 
 // ---------------------------------------------------------------- lead gen
@@ -468,7 +475,7 @@ function renderLeadGen() {
   var dayKeys = Object.keys(ld), dayN = dayKeys.length, sum = 0, i;
   for (i = 0; i < dayKeys.length; i++) sum += ld[dayKeys[i]];
   var span = S.m === 'ALL' ? 'All months' : monthLabel(S.m);
-  $('lgSub').textContent = span + ' · ' + n0(t.n) + ' leads sourced by Rey · ' +
+  $('lgSub').textContent = span + ' · ' + n0(t.n) + ' leads sourced by ' + (namesOf('leadgen') || 'lead generation') + ' · ' +
     'sourced ' + (S.sum.meta.leads_first || '—') + ' to ' + (S.sum.meta.leads_last || '—');
 
   $('lgKpis').innerHTML =
@@ -689,7 +696,7 @@ function renderSocial() {
   var scope = smmScope(), sm = socialSummary();
   var span = S.m === 'ALL' ? 'All months' : monthLabel(S.m);
   var first = S.smm.length ? S.smm[0].d : '—', last = S.smm.length ? S.smm[S.smm.length - 1].d : '—';
-  $('smSub').textContent = span + ' · Noe · Daily Log, ' + first + ' to ' + last;
+  $('smSub').textContent = span + ' · ' + (namesOf('smm') || 'Social') + ' · Daily Log, ' + first + ' to ' + last;
 
   var kpis = sm.platforms.map(function (p) {
     return kpi(p.name + ' followers', p.latest == null ? '—' : n0(p.latest),
@@ -903,7 +910,7 @@ function renderAnalytics() {
   }
   var cItems = Object.keys(byC).sort().map(function (code) {
     return {
-      label: code, value: byC[code].outreach, color: CCOLOR[code] || 'var(--orange)',
+      label: code, value: byC[code].outreach, color: ccolor(code),
       note: pct1(byC[code].responded, byC[code].outreach) + ' reply'
     };
   });
@@ -1377,11 +1384,38 @@ async function enter(user) {
   }
 }
 
-function bindPeople() {
-  PEOPLE.forEach(function (p) {
-    var match = S.people.filter(function (x) { return x.display_name.toLowerCase() === p.name.toLowerCase() && x.active; })[0];
-    p.id = match ? match.id : null;
+// Fill in the contractors, who looks after each one, and the people grouped
+// under them, from what the database says today.
+function applyContractors(rows, ownerMap) {
+  SALES_CODES = rows.filter(function (r) { return r.tracked; }).map(function (r) { return r.code; });
+  CONTRACTORS = {};
+  rows.forEach(function (r) {
+    CONTRACTORS[r.code] = { name: r.code, full: r.name, tracked: r.tracked, manager: ownerMap[r.code] || '' };
   });
+  OWNERS = {};
+  (S.people || []).forEach(function (p) {
+    if (p.active && p.role === 'sales') OWNERS[p.display_name] = { role: 'Sales', codes: [] };
+  });
+  SALES_CODES.forEach(function (c) {
+    var owner = ownerMap[c];
+    if (!owner) return;
+    (OWNERS[owner] = OWNERS[owner] || { role: 'Sales', codes: [] }).codes.push(c);
+  });
+}
+
+var EVAL_EXTRA = {
+  sales: { key: 'followup', label: 'Follow-up discipline', hint: 'Chases replies and warm leads on time' },
+  leadgen: { key: 'leadquality', label: 'Lead quality', hint: 'Leads that fit and get replies, not just volume' },
+  smm: { key: 'consistency', label: 'Content consistency', hint: 'Posts and logs the insights on schedule' }
+};
+var KIND_LABEL = { sales: 'Sales', leadgen: 'Lead generation', smm: 'Brand & social media' };
+
+// The people MGP reviews: everyone active in a sales, lead-gen or social role.
+function buildPeople() {
+  var order = { sales: 1, leadgen: 2, smm: 3 };
+  PEOPLE = (S.people || []).filter(function (p) { return p.active && EVAL_EXTRA[p.role]; })
+    .sort(function (a, b) { return order[a.role] - order[b.role] || (a.display_name < b.display_name ? -1 : 1); })
+    .map(function (p) { return { id: p.id, name: p.display_name, kind: p.role, role: KIND_LABEL[p.role], extra: EVAL_EXTRA[p.role] }; });
 }
 
 function emptySummary() {
@@ -1398,14 +1432,16 @@ async function loadAll() {
   S.people = await dbPeople();
   NAMES = {};
   S.people.forEach(function (p) { NAMES[p.id] = p.display_name; });
-  bindPeople();
+  var me = S.people.filter(function (p) { return S.user && p.id === S.user.id; })[0];
+  if (me) S.user.name = me.display_name;          // follows a rename
+  buildPeople();
   // Each role loads only what its pages use; the database would refuse the rest anyway.
   var res = await Promise.all([dbOwners(), dbTargets(),
     role === 'smm' ? Promise.resolve(emptySummary()) : dbSummary(),
     staff || role === 'leadgen' ? dbQuality() : Promise.resolve(null),
     staff || role === 'smm' ? dbSocial() : Promise.resolve([]),
-    staff ? dbEvals() : Promise.resolve({})]);
-  applyOwners(res[0]);
+    staff ? dbEvals() : Promise.resolve({}), dbContractors()]);
+  applyContractors(res[6], res[0]);
   Object.keys(res[1]).forEach(function (k) { TARGETS[k] = res[1][k]; });
   S.sum = res[2]; S.quality = res[3] || emptyQuality(); S.smmBase = res[4]; S.evals = res[5];
   invalidatePitches(); S.leads = null; S.c = 'ALL'; S.m = 'ALL'; S.page = homePage();
@@ -1455,14 +1491,7 @@ async function signOut() {
 
 // ---------------------------------------------------------------- manage
 
-function applyOwners(map) {
-  Object.keys(OWNERS).forEach(function (p) { OWNERS[p].codes = []; });
-  SALES_CODES.forEach(function (c) {
-    var p = map[c] && OWNERS[map[c]] ? map[c] : CONTRACTORS[c].manager;
-    OWNERS[p].codes.push(c);
-    CONTRACTORS[c].manager = p;
-  });
-}
+
 
 function renderManage() {
   var labels = [['outreach', 'Pitches'], ['responded', 'Responded'], ['warm', 'Warm leads'], ['calls', 'Discovery calls'], ['closed', 'Closed']];
@@ -1482,43 +1511,219 @@ function renderManage() {
       } catch (e) { this.value = TARGETS[key]; $('mgMsg').textContent = 'Could not save: ' + (e.message || e); }
     };
   }
+  renderContractorTable();
+  renderTeamTable();
+  renderDeleted();
+}
 
-  $('mgOwners').innerHTML = SALES_CODES.map(function (c) {
-    return '<label class="fld"><span>' + c + '</span><select class="f" data-c="' + c + '"' + (ro ? ' disabled' : '') + '>' +
-      Object.keys(OWNERS).map(function (p) {
-        return '<option' + (CONTRACTORS[c].manager === p ? ' selected' : '') + '>' + p + '</option>';
-      }).join('') + '</select></label>';
-  }).join('') +
-    '<p class="note" style="grid-column:1/-1">Each change closes the old assignment and opens a new one from today, so who looked after a contractor last month stays on record. DCA and PNL stay with MGP and are not tracked here.</p>';
-  var sels = $('mgOwners').querySelectorAll('select');
+// People who can look after a contractor: everyone active who pitches.
+function ownerChoices() {
+  return (S.people || []).filter(function (p) { return p.active && (p.role === 'sales' || p.role === 'mgp'); });
+}
+
+function renderContractorTable() {
+  var codes = Object.keys(CONTRACTORS).sort(function (a, b) {
+    return (CONTRACTORS[b].tracked - CONTRACTORS[a].tracked) || (a < b ? -1 : 1);
+  });
+  var people = ownerChoices();
+  var html = '<thead><tr><th>Code</th><th>Full name</th><th>Looked after by</th><th>Status</th><th></th></tr></thead><tbody>';
+  codes.forEach(function (c) {
+    var k = CONTRACTORS[c], owner = k.manager;
+    var options = (owner ? '' : '<option value="">Choose…</option>') + people.map(function (p) {
+      return '<option' + (p.display_name === owner ? ' selected' : '') + '>' + esc(p.display_name) + '</option>';
+    }).join('') + (owner && !people.some(function (p) { return p.display_name === owner; }) ? '<option selected>' + esc(owner) + '</option>' : '');
+    html += '<tr><td class="tight"><b>' + esc(c) + '</b></td>' +
+      '<td>' + (k.full && k.full !== c ? esc(k.full) : '<span class="note">—</span>') + '</td>' +
+      '<td>' + (k.tracked ? '<select class="f" data-owner="' + esc(c) + '">' + options + '</select>' : '<span class="note">not tracked here</span>') + '</td>' +
+      '<td class="tight">' + (k.tracked ? '<span class="chip st-done"><i></i>Tracked</span>' : '<span class="chip st-new"><i></i>Not tracked</span>') + '</td>' +
+      '<td class="tight"><button class="btn sm" data-editc="' + esc(c) + '">Edit</button></td></tr>';
+  });
+  $('mgContractors').innerHTML = html + '</tbody>';
+  var sels = $('mgContractors').querySelectorAll('select[data-owner]');
   for (var j = 0; j < sels.length; j++) {
     sels[j].onchange = async function () {
-      var code = this.dataset.c, person = this.value, before = CONTRACTORS[code].manager;
-      try {
-        await dbSetOwner(code, person);
-        var map = {};
-        SALES_CODES.forEach(function (c) { map[c] = c === code ? person : CONTRACTORS[c].manager; });
-        applyOwners(map);
-        fillContractorSelect();
-        $('mgMsg').textContent = code + ' now belongs to ' + person + '. Sales figures regroup straight away.';
-      } catch (e) {
-        this.value = before;
-        $('mgMsg').textContent = 'Could not change it: ' + (e.message || e);
-      }
+      var code = this.dataset.owner, person = this.value;
+      if (!person) return;
+      try { await dbSetOwner(code, person); }
+      catch (e) { $('mgMsg').textContent = 'Could not change it: ' + (e.message || e); renderContractorTable(); return; }
+      await reloadKeepingPage(code + ' is now looked after by ' + person + '. Sales figures regroup straight away.');
     };
   }
+  var eds = $('mgContractors').querySelectorAll('button[data-editc]');
+  for (var e = 0; e < eds.length; e++) eds[e].onclick = function () { editContractor(this.dataset.editc); };
+}
 
-  renderDeleted();
-  $('mgAccounts').innerHTML = S.people.map(function (p) {
-    return line(p.display_name + (p.active ? '' : ' (inactive)'), ROLE_NAMES[p.role] || p.role);
-  }).join('') || '<p class="note">No accounts yet.</p>';
+var STATUS_LABEL = { active: '<span class="chip st-done"><i></i>Active</span>', left: '<span class="chip st-new"><i></i>Left</span>',
+  waiting: '<span class="chip st-prog"><i></i>Waiting for login</span>' };
+
+// Leaders and admins are changed by the admin only; nobody marks themselves as left.
+function mayChange(member) {
+  if (S.role === 'admin') return true;
+  return member.role !== 'admin' && member.role !== 'mgp';
+}
+
+function renderTeamTable() {
+  $('mgTeam').innerHTML = '<tbody><tr><td class="loadnote">Loading the team…</td></tr></tbody>';
+  dbTeam().then(function (team) {
+    var order = { active: 1, waiting: 2, left: 3 };
+    team.sort(function (a, b) { return order[a.status] - order[b.status] || (a.name < b.name ? -1 : 1); });
+    S.team = team;
+    var html = '<thead><tr><th>Name</th><th>Role</th><th>Email</th><th>Status</th><th></th></tr></thead><tbody>';
+    team.forEach(function (m, i) {
+      var self = S.user && m.id === S.user.id, acts = '';
+      if (m.status === 'waiting') {
+        if (mayChange(m)) acts = '<button class="btn sm danger" data-uninvite="' + i + '">Remove</button>';
+      } else {
+        if (self || mayChange(m)) acts += '<button class="btn sm" data-rename="' + i + '">Rename</button> ';
+        if (!self && mayChange(m)) acts += m.active ? '<button class="btn sm danger" data-left="' + i + '">Mark as left</button>'
+          : '<button class="btn sm" data-back="' + i + '">Bring back</button>';
+      }
+      var owns = m.role === 'sales' && m.active && OWNERS[m.name] ? OWNERS[m.name].codes : [];
+      html += '<tr><td class="tight"><b>' + esc(m.name) + '</b>' + (self ? ' <span class="note">(you)</span>' : '') +
+        (owns.length ? '<span class="sub">looks after ' + esc(owns.join(', ')) + '</span>' : '') + '</td>' +
+        '<td class="tight">' + esc(ROLE_NAMES[m.role] || m.role) + '</td>' +
+        '<td>' + esc(m.email || '') + '</td><td class="tight">' + (STATUS_LABEL[m.status] || esc(m.status)) + '</td>' +
+        '<td class="tight">' + acts + '</td></tr>';
+    });
+    $('mgTeam').innerHTML = html + '</tbody>';
+    function bind(attr, fn) {
+      var bs = $('mgTeam').querySelectorAll('button[data-' + attr + ']');
+      for (var k = 0; k < bs.length; k++) bs[k].onclick = function () { fn(S.team[+this.getAttribute('data-' + attr)]); };
+    }
+    bind('rename', renameMember);
+    bind('left', function (m) { setMemberActive(m, false); });
+    bind('back', function (m) { setMemberActive(m, true); });
+    bind('uninvite', removeInvite);
+  }).catch(function (e) { $('mgTeam').innerHTML = '<tbody><tr><td class="empty">Could not load the team: ' + esc(e.message || e) + '</td></tr></tbody>'; });
+}
+
+// One small dialog for every Manage form.
+function openMm(title, fields, hint, saveLabel, onSave) {
+  $('mmTitle').textContent = title;
+  $('mmBody').innerHTML = fields;
+  $('mmHint').innerHTML = hint || '';
+  $('mmMsg').textContent = '';
+  $('mmSave').textContent = saveLabel;
+  $('mmSave').disabled = false;
+  S.mmSave = onSave;
+  $('mgModal').classList.add('on');
+  var first = $('mmBody').querySelector('input,select');
+  if (first) first.focus();
+}
+
+async function submitMm() {
+  if (!S.mmSave) return;
+  $('mmSave').disabled = true;
+  try {
+    var done = await S.mmSave();
+    if (done === false) { $('mmSave').disabled = false; return; }   // the form showed its own problem
+    $('mgModal').classList.remove('on');
+  } catch (e) {
+    $('mmMsg').textContent = e.message || String(e);
+    $('mmSave').disabled = false;
+  }
+}
+
+async function reloadKeepingPage(message) {
+  var page = S.page;
+  await loadAll();
+  buildNav();
+  afterLoad();
+  show(page);
+  if (message) $('mgMsg').textContent = message;
+}
+
+function ownerSelect(id, current) {
+  return '<select class="f" id="' + id + '"><option value="">Decide later</option>' + ownerChoices().map(function (p) {
+    return '<option' + (p.display_name === current ? ' selected' : '') + '>' + esc(p.display_name) + '</option>';
+  }).join('') + '</select>';
+}
+
+function addContractor() {
+  openMm('Add a contractor',
+    '<label class="fld"><span>Code *</span><input class="f" id="mcCode" maxlength="6" placeholder="e.g. JDL" style="text-transform:uppercase"></label>' +
+    '<label class="fld"><span>Full name</span><input class="f" id="mcName" placeholder="Optional"></label>' +
+    '<label class="fld"><span>Looked after by</span>' + ownerSelect('mcOwner', '') + '</label>',
+    'The code is what appears in the filters, the pitch form and the Pitch Log: 2 to 6 capital letters or digits.',
+    'Add contractor', async function () {
+      var code = $('mcCode').value.trim().toUpperCase(), name = $('mcName').value.trim(), owner = $('mcOwner').value;
+      if (!/^[A-Z0-9]{2,6}$/.test(code)) { $('mmMsg').textContent = 'Use 2 to 6 capital letters or digits for the code.'; return false; }
+      await dbAddContractor(code, name);
+      if (owner) await dbSetOwner(code, owner);
+      await reloadKeepingPage(code + ' added' + (owner ? ', looked after by ' + owner : '. Choose who looks after it below') + '.');
+    });
+}
+
+function editContractor(code) {
+  var k = CONTRACTORS[code];
+  openMm('Edit ' + code,
+    '<label class="fld wide"><span>Full name</span><input class="f" id="mcName" value="' + esc(k.full && k.full !== code ? k.full : '') + '"></label>' +
+    '<label class="fld wide checkfld"><input type="checkbox" id="mcTracked"' + (k.tracked ? ' checked' : '') + '> <span>Track this contractor on the site</span></label>',
+    'A contractor that is not tracked disappears from the pickers, filters and totals. Its pitches stay in the database and come back if you track it again.',
+    'Save', async function () {
+      await dbUpdateContractor(code, { name: $('mcName').value.trim() || code, tracked: $('mcTracked').checked });
+      await reloadKeepingPage(code + ' saved.');
+    });
+}
+
+function roleOptions() {
+  var roles = [['sales', 'Sales'], ['leadgen', 'Lead generation'], ['smm', 'Brand & social media']];
+  if (S.role === 'admin') roles.push(['mgp', 'Leader'], ['admin', 'Administrator']);
+  return roles.map(function (r) { return '<option value="' + r[0] + '">' + r[1] + '</option>'; }).join('');
+}
+
+function addMember() {
+  openMm('Add a team member',
+    '<label class="fld"><span>Name *</span><input class="f" id="mmName" placeholder="As it should appear on the site"></label>' +
+    '<label class="fld"><span>Email *</span><input class="f" type="email" id="mmEmail" placeholder="The address they will sign in with"></label>' +
+    '<label class="fld"><span>Role *</span><select class="f" id="mmRole">' + roleOptions() + '</select></label>',
+    'This puts them on the sign-in list. Next, create their login in Supabase: <b>Authentication → Users → Add user → Create new user</b>, with the same email and <b>Auto Confirm User</b> ticked. They appear here as Active as soon as it exists.',
+    'Add to the team', async function () {
+      var name = $('mmName').value.trim(), email = $('mmEmail').value.trim(), role = $('mmRole').value;
+      if (!name) { $('mmMsg').textContent = 'Give their name.'; return false; }
+      if (!email || !$('mmEmail').checkValidity()) { $('mmMsg').textContent = 'An email is required: the address they will sign in with.'; return false; }
+      var state = await dbAddMember(email, name, role);
+      await reloadKeepingPage(state === 'ready'
+        ? name + ' added. Their login already exists, so they can sign in now.'
+        : name + ' added. Now create their login in Supabase (Authentication → Users → Add user) with ' + email.toLowerCase() + ' and Auto Confirm User ticked.');
+    });
+}
+
+function renameMember(m) {
+  openMm('Rename ' + m.name,
+    '<label class="fld wide"><span>New name *</span><input class="f" id="mmName" value="' + esc(m.name) + '"></label>',
+    'The new name shows everywhere at once, including on work already credited to them. If a new person is replacing someone, add the new person instead, move the contractors to them, and mark the old one as left, so past work keeps the old name.',
+    'Rename', async function () {
+      var name = $('mmName').value.trim();
+      if (!name) { $('mmMsg').textContent = 'Give a name.'; return false; }
+      await dbRenameMember(m.id, name);
+      await reloadKeepingPage(m.name + ' is now ' + name + '.');
+    });
+}
+
+async function setMemberActive(m, active) {
+  var owns = OWNERS[m.name] ? OWNERS[m.name].codes : [];
+  var question = active ? 'Bring ' + m.name + ' back? They will be able to sign in again.'
+    : 'Mark ' + m.name + ' as left?\n\nThey will no longer be able to sign in. Work already credited to them keeps their name.' +
+      (owns.length ? '\n\nThey still look after ' + owns.join(', ') + ': move those to someone else under Contractors.' : '');
+  if (!window.confirm(question)) return;
+  try { await dbSetMemberActive(m.id, active); }
+  catch (e) { $('mgMsg').textContent = 'Could not change it: ' + (e.message || e); return; }
+  await reloadKeepingPage(m.name + (active ? ' is back on the team.' : ' is marked as left.'));
+}
+
+async function removeInvite(m) {
+  if (!window.confirm('Remove ' + m.name + ' (' + m.email + ') from the sign-in list? They have no login yet.')) return;
+  try { await dbRemoveInvite(m.email); }
+  catch (e) { $('mgMsg').textContent = 'Could not remove them: ' + (e.message || e); return; }
+  await reloadKeepingPage(m.name + ' removed.');
 }
 
 var ROLE_NAMES = { admin: 'Administrator', mgp: 'Leader', sales: 'Sales', leadgen: 'Lead generation', smm: 'Brand & social' };
 
 function fillContractorSelect() {
-  var cur = S.c, present = Object.keys(S.sum.meta.contractors || {}).sort();
-  if (!present.length) present = SALES_CODES;
+  // every tracked contractor, including one added today that has no pitches yet
+  var cur = S.c, present = SALES_CODES.slice().sort();
   var staff = can('seeAll');
   if (!staff) present = present.filter(function (c) { return visibleCodes().indexOf(c) >= 0; });
   $('selC').innerHTML = '<option value="ALL">' + (staff ? 'All contractors' : 'All my contractors') + '</option>' +
@@ -1868,11 +2073,7 @@ async function deleteDay(row) {
 // month + person + direction, so the later "team reviews MGP" form needs no
 // new table: only dir changes from 'down' to 'up'.
 
-var PEOPLE = [
-  { name: 'Apple', role: 'Sales', extra: { key: 'followup', label: 'Follow-up discipline', hint: 'Chases replies and warm leads on time' } },
-  { name: 'Rey', role: 'Lead generation', extra: { key: 'leadquality', label: 'Lead quality', hint: 'Leads that fit and get replies, not just volume' } },
-  { name: 'Noe', role: 'Brand & social media', extra: { key: 'consistency', label: 'Content consistency', hint: 'Posts and logs the insights on schedule' } }
-];
+var PEOPLE = [];   // built from the team by buildPeople()
 
 var CRITERIA = [
   { key: 'results', label: 'Results against targets', hint: 'What the numbers show for the month' },
@@ -1905,14 +2106,14 @@ function evMonths() {
 // ratings so the review starts from evidence, not from memory.
 function snapshot(person, m) {
   var rows, t, tgt;
-  if (person.name === 'Rey') {
+  if (person.kind === 'leadgen') {
     var lt = leadTotals(S.sum.lfacts.filter(function (r) { return r.m === m; }));
     var days = S.sum.lead_daily.filter(function (d) { return d.d.slice(0, 7) === m; });
     return [['Leads sourced', n0(lt.n)], ['Active days', n0(days.length)],
       ['Replied (of pitched)', pct1(lt.replied, lt.pitched)], ['Closed leads', n0(lt.closed)]];
   }
-  if (OWNERS[person.name]) {
-    var set = OWNERS[person.name].codes;
+  if (person.kind === 'sales') {
+    var set = OWNERS[person.name] ? OWNERS[person.name].codes : [];
     rows = S.sum.facts.filter(function (f) { return f.m === m && set.indexOf(f.c) >= 0; });
     t = totals(rows); tgt = set.length;
     return [['Pitches', n0(t.outreach) + ' of ' + n0(TARGETS.outreach * tgt)],
@@ -2102,6 +2303,11 @@ function setupAdmin() {
   $('btnLead').onclick = function () { openLead(null); };
   $('lmX').onclick = $('lmCancel').onclick = function () { $('leadModal').classList.remove('on'); };
   $('lmSave').onclick = saveLead;
+  $('mgAddC').onclick = addContractor;
+  $('mgAddM').onclick = addMember;
+  $('mmX').onclick = $('mmCancel').onclick = function () { $('mgModal').classList.remove('on'); };
+  $('mmSave').onclick = submitMm;
+  $('mmForm').onsubmit = function (ev) { ev.preventDefault(); submitMm(); };
   $('evX').onclick = $('evClose').onclick = function () { $('evModal').classList.remove('on'); };
   $('evDraft').onclick = function () { saveEval('draft'); };
   $('evSubmit').onclick = function () { saveEval('submitted'); };

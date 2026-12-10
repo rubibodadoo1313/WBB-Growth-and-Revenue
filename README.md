@@ -169,9 +169,13 @@ imported data, stamped with who and when, and undoable):
   "not recorded". Person-level figures still follow contractor ownership. Week # is shown, worked out from the date, never
   typed. Figures everywhere recompute from the change.
 - **Social → Log a day**: one platform, one day. Blanks stay blank.
-- **Manage**: monthly targets, and which contractor sits with Apple or Dansh
-  (`OWNERS` is only the starting assumption: Apple → HFC, MAP; Dansh → AB, KPK).
-  Manage also lists every saved change and can remove them all.
+- **Manage**: monthly targets; **Contractors** (add, edit, stop tracking, and who
+  looks after each one); **Team** (add a member with name, email and role, rename,
+  mark as left, bring back). People and contractors are read from the database,
+  never written into the code. Admin and MGP can change Sales, Lead gen and Social
+  members; only Admin can add or change a Leader or Admin; nobody can mark
+  themselves as left. Adding a member puts their email on the sign-in list; their
+  login is then created in Supabase (Authentication → Users → Add user).
 
 ### Evaluations
 

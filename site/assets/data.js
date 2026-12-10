@@ -291,3 +291,31 @@ async function dbRestore(item) {
   if (item.kind === 'lead') return dbSetLeadDeleted(item.id, false);
   return dbSetSocialDeleted(item.id, false);
 }
+
+// ---- contractors and the team (Manage)
+
+async function dbContractors() {
+  return ok(await sb.from('gr_contractors').select('code,name,tracked').order('code'));
+}
+
+async function dbAddContractor(code, name) {
+  var res = await sb.from('gr_contractors').insert({ code: code, name: name || code, tracked: true }).select('code');
+  if (res.error) {
+    if (res.error.code === '23505') throw new Error('There is already a contractor with the code ' + code + '.');
+    if (res.error.code === '23514') throw new Error('Use 2 to 6 capital letters or digits for the code.');
+    throw res.error;
+  }
+  if (!res.data || !res.data.length) throw new Error('The database did not accept it. Only the admin or the team leader can add contractors.');
+}
+
+async function dbUpdateContractor(code, fields) {
+  var rows = await ok(await sb.from('gr_contractors').update(fields).eq('code', code).select('code'));
+  if (!rows.length) throw new Error('The database did not accept that change.');
+}
+
+// Everyone with a login plus people added who have no login yet (staff only).
+async function dbTeam() { return ok(await sb.rpc('gr_team')); }
+async function dbAddMember(email, name, role) { return ok(await sb.rpc('gr_add_member', { p_email: email, p_name: name, p_role: role })); }
+async function dbRenameMember(id, name) { await ok(await sb.rpc('gr_rename_member', { p_id: id, p_name: name })); }
+async function dbSetMemberActive(id, active) { await ok(await sb.rpc('gr_set_member_active', { p_id: id, p_active: active })); }
+async function dbRemoveInvite(email) { await ok(await sb.rpc('gr_remove_invite', { p_email: email })); }
