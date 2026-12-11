@@ -29,8 +29,29 @@ assert cdn in html
 html = html.replace(cdn, '<script src="mock-supabase.js"></script>')
 
 os.makedirs(os.path.join(target, "data"), exist_ok=True)
-for name in ("summary.json", "quality.json", "smm.json"):
+for name in ("quality.json", "smm.json"):
     shutil.copy(os.path.join(root, "data-local", name), os.path.join(target, "data", name))
+
+# The summary as the database builds it, including 'wfacts' (pitches per
+# month, week of the month, contractor, platform and status), worked out from
+# the local outreach rows. Only counts reach the stand-in folder.
+import json
+from collections import Counter
+summary = json.load(open(os.path.join(root, "data-local", "summary.json"), encoding="utf-8"))
+wf = Counter()
+for code in ("AB", "HFC", "KPK", "MAP"):
+    path = os.path.join(root, "data-local", "outreach-%s.json" % code)
+    if not os.path.exists(path):
+        continue
+    for r in json.load(open(path, encoding="utf-8")):
+        d = r.get("d") or ""
+        if len(d) < 10:
+            continue
+        wk = min((int(d[8:10]) - 1) // 7 + 1, 5)
+        wf[(d[:7], wk, code, r.get("p") or "Unspecified", r.get("s") or "Unspecified")] += 1
+summary["wfacts"] = [{"m": k[0], "w": k[1], "c": k[2], "p": k[3], "s": k[4], "n": n} for k, n in sorted(wf.items())]
+with open(os.path.join(target, "data", "summary.json"), "w", encoding="utf-8") as fh:
+    json.dump(summary, fh)
 shutil.copy(os.path.join(root, "tools", "devmock", "mock-supabase.js"), os.path.join(target, "mock-supabase.js"))
 with open(os.path.join(target, "index.html"), "w", encoding="utf-8") as fh:
     fh.write(html)

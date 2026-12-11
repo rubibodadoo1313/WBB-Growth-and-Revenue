@@ -274,3 +274,13 @@ thead th{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppe
 .checkfld{flex-direction:row;align-items:center;gap:9px;color:var(--ink);font-size:13.5px}
 .checkfld input{width:16px;height:16px;accent-color:var(--orange)}
 #mgContractors select.f{min-width:170px}
+
+/* Weekly page */
+#p-weekly .phead .mnav{display:flex;gap:6px;align-items:center}
+#selW{min-width:230px}
+#wkTable th .wspan{display:block;font-weight:500;font-size:11px;color:var(--muted);text-transform:none;letter-spacing:0}
+#wkTable .cur,#wkPlat .cur{background:var(--orange-tint)}
+#wkTable tr.rate td{color:var(--ink-2)}
+#wkPlat td.plat{font-weight:700;color:var(--ink);vertical-align:top;background:var(--card)}
+#wkPlat tr.grp td{border-top:2px solid var(--line)}
+td.muted{color:var(--muted)}

@@ -209,7 +209,7 @@
     if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return { data: null, error: { code: '42501', message: 'not allowed' } };
     if (ROLE === 'leadgen') {
       var ls = JSON.parse(JSON.stringify(d.summary));
-      ls.facts = []; ls.daily = []; ls.weekly = []; ls.roles = []; ls.meta.rows = 0; ls.meta.contractors = {};
+      ls.facts = []; ls.daily = []; ls.weekly = []; ls.wfacts = []; ls.roles = []; ls.meta.rows = 0; ls.meta.contractors = {};
       return { data: ls, error: null };
     }
     return summarySales(d);
@@ -228,6 +228,7 @@
           if (!MINE) return { data: d.summary, error: null };
           var sum = JSON.parse(JSON.stringify(d.summary)), keep = function (x) { return MINE.indexOf(x.c) >= 0; };
           sum.facts = sum.facts.filter(keep); sum.daily = sum.daily.filter(keep); sum.weekly = sum.weekly.filter(keep);
+          sum.wfacts = (sum.wfacts || []).filter(keep);
           var live = d.gr_pitches.filter(function (r) { return MINE.indexOf(r.contractor_code) >= 0 && r.deleted_at == null; }).length;
           sum.meta.contractors = {}; MINE.forEach(function (c) { sum.meta.contractors[c] = sum.facts.filter(function (f) { return f.c === c; }).reduce(function (a, f) { return a + f.n; }, 0); });
           sum.meta.rows = live || sum.facts.reduce(function (a, f) { return a + f.n; }, 0);

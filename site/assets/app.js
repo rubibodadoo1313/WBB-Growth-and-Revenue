@@ -824,31 +824,199 @@ function renderPerformance() {
     kpi('Responded', n0(agg.responded), 'target ' + n0(TARGETS.responded * tgt), 'var(--blue)') +
     kpi('Discovery calls', n0(agg.calls), 'target ' + n0(TARGETS.calls * tgt), 'var(--amber)') +
     kpi('Closed', n0(agg.closed), 'target ' + n0(TARGETS.closed * tgt), 'var(--green)');
+}
 
-  // Week derived from the date, never typed - this is the fix for 662 vs 650.
-  var weeks = {}, codesSeen = {};
-  for (var k = 0; k < S.sum.weekly.length; k++) {
-    var w = S.sum.weekly[k];
-    if (w.m !== month) continue;
-    if (codeList.indexOf(w.c) < 0) continue;
-    (weeks[w.w] = weeks[w.w] || {})[w.c] = w.n;
-    codesSeen[w.c] = 1;
+// ---------------------------------------------------------------- weekly
+
+// Weeks are weeks of the month, as the old Weekly Overview sheets and the
+// pitch form count them: days 1-7 are Week 1, 8-14 Week 2, 15-21 Week 3,
+// 22-28 Week 4 and 29 to the month's end Week 5. Each pitch counts in the
+// week it was sent, at its status today.
+var MONTH_NAMES_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+  'August', 'September', 'October', 'November', 'December'];
+
+// The old workbook's platform targets add up to the monthly ones (140 + 200 +
+// 60 = 400 pitches), so they are monthly, per contractor. Placeholders.
+var PLAT_TARGETS = {
+  OLJ:      { outreach: 140, responded: 20, calls: 10, closed: 2 },
+  LinkedIn: { outreach: 200, responded: 20, calls: 10, closed: 2 },
+  External: { outreach: 60,  responded: 10, calls: 5,  closed: 2 }
+};
+function platGroup(p) { return p === 'OLJ' || p === 'LinkedIn' ? p : 'External'; }
+
+function daysIn(m) { var p = m.split('-'); return new Date(+p[0], +p[1], 0).getDate(); }
+function weeksIn(m) { return daysIn(m) > 28 ? 5 : 4; }
+function weekSpan(m, w) {
+  var from = (w - 1) * 7 + 1, to = w === 5 ? daysIn(m) : Math.min(w * 7, daysIn(m));
+  return from + '–' + to + ' ' + MONTH_LABEL[+m.slice(5, 7)];
+}
+function weekName(m, w) { return 'Week ' + w + ' of ' + MONTH_NAMES_LONG[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4); }
+function weekShort(k) { return 'W' + k.w + ' ' + MONTH_LABEL[+k.m.slice(5, 7)]; }
+
+function wfacts() { return S.sum.wfacts || []; }
+
+// Every week with pitches in the visible contractors, oldest first. Stray
+// months (a few mistyped dates) stay out, as they do on the month picker.
+function weekList() {
+  var solid = monthsInData(), set = codes(), seen = {}, out = [];
+  wfacts().forEach(function (f) {
+    if (set.indexOf(f.c) < 0 || solid.indexOf(f.m) < 0) return;
+    var k = f.m + '#' + f.w;
+    if (!seen[k]) { seen[k] = 1; out.push({ m: f.m, w: f.w }); }
+  });
+  return out.sort(function (a, b) { return a.m < b.m ? -1 : a.m > b.m ? 1 : a.w - b.w; });
+}
+
+function todayWeek() {
+  var d = new Date(), m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  return { m: m, w: Math.min(Math.floor((d.getDate() - 1) / 7) + 1, 5) };
+}
+
+// Totals for one week (or a whole month when w is null), optionally for one platform group.
+function weekTotals(m, w, plat) {
+  var set = codes();
+  var rows = wfacts().filter(function (f) {
+    return f.m === m && (w == null || f.w === w) && set.indexOf(f.c) >= 0 && (!plat || platGroup(f.p) === plat);
+  });
+  var t = totals(rows);
+  t.sent = t.byStatus['Sent'] || 0;
+  t.pending = t.byStatus['Pending'] || 0;
+  t.noresp = t.byStatus['No Response'] || 0;
+  return t;
+}
+
+function fillWeekPicker() {
+  var list = weekList(), sel = $('selW'), now = todayWeek(), i;
+  var has = function (k) { return list.some(function (x) { return x.m === k.m && x.w === k.w; }); };
+  // Open on this week when anything has been logged in it, otherwise on the
+  // latest week that has pitches.
+  if (!S.wk || !has(S.wk)) S.wk = has(now) ? now : list[list.length - 1] || null;
+  var html = '';
+  for (i = 0; i < list.length; i++) {
+    var k = list[i];
+    html += '<option value="' + k.m + '#' + k.w + '"' + (S.wk && k.m === S.wk.m && k.w === S.wk.w ? ' selected' : '') + '>' +
+      'Week ' + k.w + ' · ' + MONTH_LABEL[+k.m.slice(5, 7)] + ' ’' + k.m.slice(2, 4) + ' (' + weekSpan(k.m, k.w) + ')</option>';
   }
-  var wk = Object.keys(weeks).sort(), cs = Object.keys(codesSeen).sort();
-  var th = '<thead><tr><th>Week</th>';
-  for (i = 0; i < cs.length; i++) th += '<th class="num">' + esc(cs[i]) + '</th>';
-  th += '<th class="num">Total</th></tr></thead><tbody>';
-  for (i = 0; i < wk.length; i++) {
-    var rowTotal = 0;
-    th += '<tr><td class="tight">Week ' + esc(wk[i]) + '</td>';
-    for (var q = 0; q < cs.length; q++) {
-      var v = weeks[wk[i]][cs[q]] || 0; rowTotal += v;
-      th += '<td class="num">' + n0(v) + '</td>';
-    }
-    th += '<td class="num"><b>' + n0(rowTotal) + '</b></td></tr>';
+  sel.innerHTML = html;
+  return list;
+}
+
+function stepWeek(dir) {
+  var sel = $('selW'), i = sel.selectedIndex + dir;
+  if (i < 0 || i >= sel.options.length) return;
+  sel.selectedIndex = i;
+  sel.onchange();
+}
+
+function delta(now, before, label, isRate) {
+  if (before == null) return 'first week on record';
+  var d = isRate ? (now - before) : now - before;
+  if (isRate) {
+    var pp = Math.round(d * 10) / 10;
+    return (pp > 0 ? '▲ ' : pp < 0 ? '▼ ' : '± ') + Math.abs(pp).toFixed(1) + ' pts vs ' + label;
   }
-  $('perfWeeks').innerHTML = wk.length ? th + '</tbody>'
-    : '<tbody><tr><td class="empty">No data for this month</td></tr></tbody>';
+  return (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '± ') + n0(Math.abs(d)) + ' vs ' + label;
+}
+
+function renderWeekly() {
+  var list = fillWeekPicker();
+  if (!S.wk) {
+    $('wkSub').textContent = scopeLabel() + ' · no pitches yet';
+    ['wkKpis', 'wkTrend'].forEach(function (id) { $(id).innerHTML = '<div class="empty">No data</div>'; });
+    $('wkTable').innerHTML = $('wkPlat').innerHTML = '';
+    return;
+  }
+  var m = S.wk.m, w = S.wk.w, idx = -1, i;
+  for (i = 0; i < list.length; i++) if (list[i].m === m && list[i].w === w) idx = i;
+  var prevK = idx > 0 ? list[idx - 1] : null;
+  var t = weekTotals(m, w), p = prevK ? weekTotals(prevK.m, prevK.w) : null;
+  var pl = prevK ? weekShort(prevK) : '';
+  $('wkSub').textContent = weekName(m, w) + ' · ' + weekSpan(m, w) + ' · ' + scopeLabel();
+  $('wPrev').disabled = idx <= 0;
+  $('wNext').disabled = idx < 0 || idx >= list.length - 1;
+
+  var rr = pct(t.responded, t.outreach), cr = pct(t.closed, t.outreach);
+  $('wkKpis').innerHTML =
+    kpi('Total outreach', n0(t.outreach), p ? delta(t.outreach, p.outreach, pl) : delta(0, null), 'var(--slate)') +
+    kpi('Responded', n0(t.responded), p ? delta(t.responded, p.responded, pl) : delta(0, null), 'var(--blue)') +
+    kpi('Followed up', n0(t.follows), p ? delta(t.follows, p.follows, pl) : delta(0, null), 'var(--blue)') +
+    kpi('Warm leads', n0(t.warm), p ? delta(t.warm, p.warm, pl) : delta(0, null), 'var(--violet)') +
+    kpi('Discovery calls', n0(t.calls), p ? delta(t.calls, p.calls, pl) : delta(0, null), 'var(--amber)') +
+    kpi('Closed', n0(t.closed), p ? delta(t.closed, p.closed, pl) : delta(0, null), 'var(--green)') +
+    kpi('Lost', n0(t.lost), p ? delta(t.lost, p.lost, pl) : delta(0, null), 'var(--red)') +
+    kpi('Response rate', pct1(t.responded, t.outreach), p ? delta(rr, pct(p.responded, p.outreach), pl, true) : delta(0, null), 'var(--blue)') +
+    kpi('Close rate', pct1(t.closed, t.outreach), p ? delta(cr, pct(p.closed, p.outreach), pl, true) : delta(0, null), 'var(--green)');
+
+  // ---- breakdown: one column per week of the month, then the month against target
+  var nW = weeksIn(m), weeks = [], mt = weekTotals(m, null), tgt = codes().length;
+  for (i = 1; i <= nW; i++) weeks.push(weekTotals(m, i));
+  $('wkMonthNote').textContent = MONTH_NAMES_LONG[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+  var ROWS = [
+    ['Total outreach', 'outreach', TARGETS.outreach], ['Responded', 'responded', TARGETS.responded],
+    ['Followed up', 'follows'], ['New prospects (still Sent)', 'sent'], ['Warm leads', 'warm', TARGETS.warm],
+    ['Discovery calls', 'calls', TARGETS.calls], ['Closed', 'closed', TARGETS.closed], ['Lost', 'lost'],
+    ['Pending', 'pending'], ['No response', 'noresp']
+  ];
+  var head = '<thead><tr><th>Metric</th>';
+  for (i = 1; i <= nW; i++) head += '<th class="num' + (i === w ? ' cur' : '') + '">Week ' + i + '<span class="wspan">' + weekSpan(m, i) + '</span></th>';
+  head += '<th class="num">Month</th><th class="num">Target</th><th class="num">% of target</th></tr></thead><tbody>';
+  var body = '';
+  ROWS.forEach(function (r) {
+    body += '<tr><td>' + r[0] + '</td>';
+    for (var j = 0; j < nW; j++) body += '<td class="num' + (j + 1 === w ? ' cur' : '') + '">' + n0(weeks[j][r[1]]) + '</td>';
+    body += '<td class="num"><b>' + n0(mt[r[1]]) + '</b></td>';
+    if (r[2]) {
+      var goal = r[2] * tgt, pc = pct(mt[r[1]], goal);
+      body += '<td class="num">' + n0(goal) + '</td><td class="num"><span class="' + gradeClass(pc) + '">' + pc.toFixed(0) + '%</span></td>';
+    } else body += '<td class="num muted">—</td><td class="num muted">—</td>';
+    body += '</tr>';
+  });
+  [['Response rate', 'responded'], ['Close rate', 'closed']].forEach(function (r) {
+    body += '<tr class="rate"><td>' + r[0] + '</td>';
+    for (var j = 0; j < nW; j++) body += '<td class="num' + (j + 1 === w ? ' cur' : '') + '">' + pct1(weeks[j][r[1]], weeks[j].outreach) + '</td>';
+    body += '<td class="num"><b>' + pct1(mt[r[1]], mt.outreach) + '</b></td><td class="num muted">—</td><td class="num muted">—</td></tr>';
+  });
+  $('wkTable').innerHTML = head + body + '</tbody>';
+
+  // ---- platforms: OLJ, LinkedIn, External, each week and the month against target
+  var ph = '<thead><tr><th>Platform</th><th>Metric</th>';
+  for (i = 1; i <= nW; i++) ph += '<th class="num' + (i === w ? ' cur' : '') + '">Week ' + i + '</th>';
+  ph += '<th class="num">Month</th><th class="num">Target</th><th class="num">Difference</th></tr></thead><tbody>';
+  ['OLJ', 'LinkedIn', 'External'].forEach(function (g) {
+    var pw = [], pm = weekTotals(m, null, g), T = PLAT_TARGETS[g];
+    for (var j = 1; j <= nW; j++) pw.push(weekTotals(m, j, g));
+    var lines = [
+      ['Pitches', function (x) { return n0(x.outreach); }, 'outreach'],
+      ['Responses', function (x) { return n0(x.responded); }, 'responded'],
+      ['Response rate', function (x) { return pct1(x.responded, x.outreach); }],
+      ['Discovery calls', function (x) { return n0(x.calls); }, 'calls'],
+      ['Closed', function (x) { return n0(x.closed); }, 'closed'],
+      ['Success rate', function (x) { return pct1(x.closed, x.outreach); }]
+    ];
+    lines.forEach(function (ln, li) {
+      ph += '<tr' + (li === 0 ? ' class="grp"' : '') + '>' +
+        (li === 0 ? '<td rowspan="' + lines.length + '" class="plat">' + g + '</td>' : '') + '<td>' + ln[0] + '</td>';
+      for (var j = 0; j < nW; j++) ph += '<td class="num' + (j + 1 === w ? ' cur' : '') + '">' + ln[1](pw[j]) + '</td>';
+      ph += '<td class="num"><b>' + ln[1](pm) + '</b></td>';
+      if (ln[2]) {
+        var goal = T[ln[2]] * tgt, diff = pm[ln[2]] - goal;
+        ph += '<td class="num">' + n0(goal) + '</td><td class="num"><span class="' + (diff >= 0 ? 'ok' : 'bad') + '">' +
+          (diff > 0 ? '+' : diff < 0 ? '−' : '') + n0(Math.abs(diff)) + '</span></td>';
+      } else ph += '<td class="num muted">—</td><td class="num muted">—</td>';
+      ph += '</tr>';
+    });
+  });
+  $('wkPlat').innerHTML = ph + '</tbody>';
+
+  // ---- trend: the twelve weeks up to the one picked
+  var last = list.slice(Math.max(0, idx - 11), idx + 1);
+  var tw = last.map(function (k) { return weekTotals(k.m, k.w); });
+  $('wkTrend').innerHTML = last.length ? lineChart([
+    { name: 'Pitches', color: 'var(--slate)', values: tw.map(function (x) { return x.outreach; }) },
+    { name: 'Responded', color: 'var(--blue)', values: tw.map(function (x) { return x.responded; }) },
+    { name: 'Discovery calls', color: 'var(--amber)', values: tw.map(function (x) { return x.calls; }) }
+  ], last.map(weekShort), { label: 'Pitches and responses by week', tips: last.map(function (k) { return weekName(k.m, k.w); }) })
+    : '<div class="empty">No data</div>';
 }
 
 // ---------------------------------------------------------------- analytics
@@ -1211,7 +1379,7 @@ var ROLES = {
   mgp:     { id: 'mgp', label: 'Leader · supervisor', edit: true, editLeads: true, editSocial: true, manage: true, evaluate: true, seeAll: true },
   // A sales person works only their own contractors: the pitch pages, nothing else.
   sales:   { id: 'sales', label: 'Sales', edit: true, seeAll: false,
-             pages: ['overview', 'performance', 'analytics', 'pipeline', 'log'] },
+             pages: ['overview', 'weekly', 'performance', 'analytics', 'pipeline', 'log'] },
   // Rey sources leads: his page, with his leads editable.
   leadgen: { id: 'leadgen', label: 'Lead generation', editLeads: true, seeAll: false, pages: ['leadgen'] },
   // Noe runs the social channels: the social page and its daily log.
@@ -1246,6 +1414,7 @@ function recall(key, fallback) {
 var ICONS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>',
   trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   share: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
   bars: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -1257,7 +1426,7 @@ var ICONS = {
 };
 
 var NAV = [
-  { sec: 'Dashboards', items: [['overview', 'Overview', 'grid'], ['leadgen', 'Lead Gen', 'search'],
+  { sec: 'Dashboards', items: [['overview', 'Overview', 'grid'], ['weekly', 'Weekly', 'cal'], ['leadgen', 'Lead Gen', 'search'],
     ['performance', 'Sales', 'trend'], ['social', 'Social', 'share']] },
   { sec: 'Analysis', items: [['analytics', 'Analytics', 'bars'], ['pipeline', 'Pipeline', 'funnel']] },
   { sec: 'Records', items: [['log', 'Pitch Log', 'list'], ['data', 'Data', 'db']] },
@@ -1422,7 +1591,7 @@ function emptySummary() {
   return {
     meta: { generated: '', rows: 0, contractors: {}, first: null, last: null, workbooks: 0, leads: 0,
       leads_first: null, leads_last: null, social_rows: 0 },
-    facts: [], daily: [], weekly: [], lfacts: [], lead_daily: [], lead_logged: [], lead_fan: {}, roles: [],
+    facts: [], daily: [], weekly: [], wfacts: [], lfacts: [], lead_daily: [], lead_logged: [], lead_fan: {}, roles: [],
     platform_rollup: [], funnel_order: [], dead_statuses: [], follow_up_statuses: []
   };
 }
@@ -2337,13 +2506,15 @@ function setupAdmin() {
 
 // Pages that are about pitches follow the contractor picker; Lead Gen and
 // Social are not split by contractor, so the picker would do nothing there.
-var USES_CONTRACTOR = { overview: 1, performance: 1, analytics: 1, log: 1, pipeline: 1 };
+var USES_CONTRACTOR = { overview: 1, weekly: 1, performance: 1, analytics: 1, log: 1, pipeline: 1 };
 
 function show(page) {
   if (!pageAllowed(page)) page = homePage();
   S.page = page;
   $('selC').style.visibility = USES_CONTRACTOR[page] ? '' : 'hidden';
   $('filters').style.display = (page === 'evals' || page === 'manage') ? 'none' : '';
+  // The Weekly page has its own week picker in place of the month one.
+  $('filters').querySelector('.mnav').style.visibility = page === 'weekly' ? 'hidden' : '';
   var tabs = document.querySelectorAll('#tabs button'), i;
   for (i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.p === page);
   var panels = document.querySelectorAll('.panel');
@@ -2357,6 +2528,7 @@ function render() {
   $('btnDay').style.display = can('editSocial') ? '' : 'none';
   $('btnLead').style.display = can('editLeads') ? '' : 'none';
   if (S.page === 'overview') renderOverview();
+  else if (S.page === 'weekly') renderWeekly();
   else if (S.page === 'leadgen') renderLeadGen();
   else if (S.page === 'social') renderSocial();
   else if (S.page === 'performance') renderPerformance();
@@ -2374,6 +2546,9 @@ function boot() {
 
   $('selC').onchange = function () { S.c = this.value; S.logLimit = 200; fillLogFilters(); render(); };
   $('selM').onchange = function () { S.m = this.value; S.logLimit = 200; render(); };
+  $('selW').onchange = function () { var v = this.value.split('#'); S.wk = { m: v[0], w: +v[1] }; renderWeekly(); };
+  $('wPrev').onclick = function () { stepWeek(-1); };
+  $('wNext').onclick = function () { stepWeek(1); };
   $('logQ').oninput = function () { clearTimeout(S.searchTimer); S.searchTimer = setTimeout(renderLog, 300); };
   $('logS').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logP').onchange = function () { S.logLimit = 200; renderLog(); };

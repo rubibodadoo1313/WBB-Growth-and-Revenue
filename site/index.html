@@ -107,19 +107,41 @@
     </div>
   </section>
 
+  <section class="panel" id="p-weekly">
+    <div class="phead">
+      <div><h1>Weekly</h1><p id="wkSub">Loading…</p></div>
+      <div class="sp mnav">
+        <button class="btn sm" id="wPrev" aria-label="Previous week">‹</button>
+        <select class="f" id="selW" title="Week"></select>
+        <button class="btn sm" id="wNext" aria-label="Next week">›</button>
+      </div>
+    </div>
+    <div class="grid g3x" id="wkKpis"></div>
+    <div class="card" style="margin-top:16px">
+      <h2>Weekly breakdown <span class="n" id="wkMonthNote"></span></h2>
+      <div class="tablewrap"><table id="wkTable"></table></div>
+      <p class="note" style="margin-top:10px">Each pitch counts in the week it was sent, at its status today, as in the old Weekly Overview sheet. Responded also counts pitches that went on to a warm lead, a call or a close. Targets are the old workbook’s monthly ones (400 pitches, 50 responded, 150 warm leads, 15 calls, 2 closes a contractor) and are placeholders.</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>By platform <span class="n">OLJ · LinkedIn · External</span></h2>
+      <div class="tablewrap"><table id="wkPlat"></table></div>
+      <p class="note" style="margin-top:10px">External is every other source: Indeed, Glassdoor, BossJob, referrals and the rest. The sheet’s platform targets (OLJ 140, LinkedIn 200, External 60 pitches) add up to the 400 a month, so they are compared with the month’s total, per contractor.</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Last 12 weeks <span class="n">Up to the week picked</span></h2>
+      <div id="wkTrend"></div>
+    </div>
+  </section>
+
   <section class="panel" id="p-performance">
     <div class="phead">
-      <div><h1>Sales</h1><p>Pitches against target, per contractor. Replaces Monthly Overview, Weekly Overview and Weekly Breakdown.</p></div>
+      <div><h1>Sales</h1><p>Pitches against target, per contractor, for the month. Week by week is on the Weekly page.</p></div>
     </div>
     <div class="grid g4x" id="perfKpis"></div>
     <div class="card" style="margin-top:16px">
       <h2>Monthly target attainment <span class="n" id="perfMonthNote"></span></h2>
       <div id="perfTargets"></div>
       <p class="note" style="margin-top:12px">Targets are the old workbook’s (400 pitches, 15 calls, 2 closes a contractor a month). They predate the new roles and disagree with the KPI document, so read them as placeholders. Who looks after each contractor is set under Manage → Contractors.</p>
-    </div>
-    <div class="card" style="margin-top:16px">
-      <h2>Weekly breakdown</h2>
-      <div class="tablewrap"><table id="perfWeeks"></table></div>
     </div>
   </section>
 
