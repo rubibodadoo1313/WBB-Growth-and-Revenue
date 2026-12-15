@@ -42,7 +42,7 @@
         gr_profiles: PEOPLE.slice(), gr_targets: [], invites: [],
         gr_contractors: [['AB', 1], ['DCA', 0], ['HFC', 1], ['KPK', 1], ['MAP', 1], ['PNL', 0]].map(function (c) { return { code: c[0], name: c[0], tracked: !!c[1] }; }),
         gr_assignments: [['HFC', 'u-apple'], ['MAP', 'u-apple'], ['AB', 'u-dansh'], ['KPK', 'u-dansh']].map(function (a) { return { contractor_code: a[0], person_id: a[1], kind: 'owner', starts_on: '2026-06-01', ends_on: null }; }), gr_pitch_events: [], gr_evaluations: [],
-        gr_pitches: [], gr_social_daily: [], gr_leads: [], gr_import_stats: []
+        gr_pitches: [], gr_social_daily: [], gr_leads: [], gr_import_stats: [], gr_lead_skips: []
       };
       out.summary = r[0];
       if (!empty) {
@@ -66,6 +66,25 @@
               status: statuses[(i + ci) % 8], company: 'Example Co ' + i, role_title: 'Role ' + (i % 7), email: null, contact_name: null,
               link: 'https://example.test/job/' + i, notes: null, follow_up_on: null, lead_id: i % 9 ? i + 1 : null, updated_by: null, updated_at: null, deleted_at: null });
           });
+        }
+        // December: a queue in every state - untouched, partly used, fully
+        // used, and passed on for a contractor.
+        var owner = { HFC: 'u-apple', MAP: 'u-apple', AB: 'u-dansh', KPK: 'u-dansh' };
+        var cover = [[], ['HFC'], ['HFC', 'AB'], ['HFC', 'MAP', 'AB', 'KPK'], ['MAP']];
+        for (var k = 0; k < 30; k++) {
+          var id = 500 + k, dd = '2026-12-' + String(1 + (k % 14)).padStart(2, '0');
+          out.gr_leads.push({ id: id, sourced_on: dd, date_inferred: false, platform: plats[k % 5], company: 'December Co ' + k,
+            role_title: ['Bookkeeper', 'Virtual Assistant', 'Graphic Designer', 'Customer Support', 'Data Entry'][k % 5],
+            link: 'https://example.test/dec/' + k, link_key: 'example.test/dec/' + k,
+            compensation: k % 2 ? '$8 per hour' : null, contact_name: null, email: null, deleted_at: null });
+          cover[k % 5].forEach(function (c) {
+            out.gr_pitches.push({ id: nextId++, contractor_code: c, pitched_on: dd, date_inferred: false, platform: plats[k % 5],
+              status: 'Sent', company: 'December Co ' + k, role_title: 'Role', email: null, contact_name: null,
+              link: 'https://example.test/dec/' + k, notes: null, follow_up_on: null, lead_id: id, handled_by: owner[c],
+              updated_by: null, updated_at: null, deleted_at: null });
+          });
+          if (k % 5 === 4) out.gr_lead_skips.push({ id: nextId++, lead_id: id, contractor_code: 'KPK', reason: 'Needs a US accountant',
+            skipped_by: 'u-dansh', skipped_at: '2026-12-10T09:00:00Z' });
         }
       } else {
         out.summary = {
@@ -101,6 +120,7 @@
   P.not = function (c, op, v) { this.filters.push(function (r) { return (r[c] == null) !== (v === null); }); return this; };
   P.limit = function (n) { this.lim = n; return this; };
   P.maybeSingle = function () { this.single = true; return this; };
+  P.delete = function () { this.op = 'delete'; return this; };
   P.update = function (p) { this.op = 'update'; this.payload = p; return this; };
   P.insert = function (p) { this.op = 'insert'; this.payload = p; return this; };
   P.upsert = function (p, o) { this.op = 'upsert'; this.payload = p; this.conflict = o && o.onConflict; return this; };
@@ -109,20 +129,25 @@
     var q = this;
     return load().then(function (d) {
       if (q.rpcName === 'gr_dashboard_summary') return summaryFor(d);
-      if (q.rpcName && q.rpcName !== 'gr_lead_rows') return teamRpc(d, q.rpcName, q.rpcArgs);
-      var rows = q.rpcName === 'gr_lead_rows' ? leadRows(d) : (d[q.table] || []), hit;
+      if (q.rpcName && q.rpcName !== 'gr_lead_rows' && q.rpcName !== 'gr_lead_queue') return teamRpc(d, q.rpcName, q.rpcArgs);
+      var rows = q.rpcName === 'gr_lead_rows' ? leadRows(d) : q.rpcName === 'gr_lead_queue' ? leadQueue(d, q.rpcArgs) : (d[q.table] || []), hit;
       if (q.op === 'insert') {
         var made = [];
         var clash = null;
         [].concat(q.payload).forEach(function (p) {
           var row = Object.assign({ id: nextId++, updated_by: ME, updated_at: new Date().toISOString(), deleted_at: null }, p);
+          if (q.table === 'gr_lead_skips') {
+            row = Object.assign({ id: row.id, skipped_by: ME, skipped_at: new Date().toISOString() }, p);
+            if (!STAFF && !(MINE && MINE.indexOf(row.contractor_code) >= 0)) { clash = { code: '42501' }; return; }
+            if (rows.some(function (r) { return r.lead_id === row.lead_id && r.contractor_code === row.contractor_code; })) { clash = { code: '23505' }; return; }
+          }
           if (q.table === 'gr_leads') {
             row.link_key = row.link ? row.link.trim().toLowerCase().replace(/https?:\/\/(www\.)?/g, '').replace(/\/+$/, '') : null;
             if (row.link_key && rows.some(function (r) { return r.link_key === row.link_key; })) { clash = row; return; }
           }
           rows.push(row); made.push(row);
         });
-        if (clash) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+        if (clash) return { data: null, error: { code: clash.code || '23505', message: clash.code === '42501' ? 'new row violates row-level security policy' : 'duplicate key value violates unique constraint' } };
         return { data: q.wantRows ? made.map(function (r) { return { id: r.id }; }) : null, error: null };
       }
       if (q.op === 'upsert') {
@@ -136,6 +161,11 @@
         if (q.table === 'gr_pitches' && MINE && MINE.indexOf(r.contractor_code) < 0) return false;   // the database's own rule
         return q.filters.every(function (f) { return f(r); });
       });
+      if (q.op === 'delete') {
+        if (q.table === 'gr_lead_skips' && !STAFF) hit = hit.filter(function (r) { return MINE && MINE.indexOf(r.contractor_code) >= 0; });
+        d[q.table] = rows.filter(function (r) { return hit.indexOf(r) < 0; });
+        return { data: q.wantRows ? hit.map(function (r) { return { id: r.id }; }) : null, error: null };
+      }
       if (q.op === 'update') {
         hit.forEach(function (r) {
           Object.keys(q.payload).forEach(function (k) {
@@ -169,8 +199,32 @@
       var ps = d.gr_pitches.filter(function (p) { return p.lead_id === l.id && p.deleted_at == null; });
       var best = ps.reduce(function (a, p) { return Math.max(a, rank[p.status] || 1); }, 0);
       var cs = {}; ps.forEach(function (p) { cs[p.contractor_code] = 1; });
+      var used = {}; Object.keys(cs).forEach(function (c) { used[c] = 1; });
+      d.gr_lead_skips.forEach(function (s) { if (s.lead_id === l.id) used[s.contractor_code] = 1; });
       return { id: l.id, d: l.sourced_on, inf: l.date_inferred, p: l.platform, co: l.company, r: l.role_title, l: l.link,
-        cp: l.compensation, n: l.contact_name, e: l.email, np: ps.length, nc: Object.keys(cs).length, bo: ps.length ? name[best] : null };
+        cp: l.compensation, n: l.contact_name, e: l.email, np: ps.length, nc: Object.keys(cs).length, bo: ps.length ? name[best] : null,
+        nu: ['AB', 'HFC', 'KPK', 'MAP'].filter(function (c) { return used[c]; }).length };
+    });
+  }
+
+  // What gr_lead_queue() returns: every lead with its per-contractor state.
+  function leadQueue(d, a) {
+    if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return [];
+    var since = a && a.p_since;
+    return d.gr_leads.filter(function (l) { return l.deleted_at == null && (!since || l.sourced_on >= since); }).map(function (l) {
+      var st = {};
+      d.gr_pitches.forEach(function (p) {
+        if (p.lead_id !== l.id || p.deleted_at != null) return;
+        var e = st[p.contractor_code];
+        var rank = { 'Closed': 6, 'Scheduled DC': 5, 'Warm Lead': 4, 'Replied': 3 }[p.status] || 1;
+        if (!e) st[p.contractor_code] = { k: 'p', n: 1, d: p.pitched_on, h: p.handled_by || null, b: rank };
+        else { e.n++; if (p.pitched_on < e.d) e.d = p.pitched_on; e.h = e.h || p.handled_by || null; e.b = Math.max(e.b, rank); }
+      });
+      d.gr_lead_skips.forEach(function (s) {
+        if (s.lead_id === l.id && !st[s.contractor_code]) st[s.contractor_code] = { k: 'x', id: s.id, d: s.skipped_at.slice(0, 10), h: s.skipped_by, why: s.reason };
+      });
+      return { id: l.id, d: l.sourced_on, inf: l.date_inferred, p: l.platform, co: l.company, r: l.role_title, l: l.link,
+        cp: l.compensation, n: l.contact_name, e: l.email, st: st };
     });
   }
 

@@ -201,13 +201,18 @@
       </div>
     </div>
     <div class="card" style="margin-top:16px">
+      <h2>Lead usage <span class="n">How many of the contractors have used each lead, pitched or passed on</span></h2>
+      <div class="grid g3x" id="lgUse"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
       <h2>Leads <span class="n" id="lgCount"></span></h2>
       <div class="toolbar" style="margin-bottom:12px">
         <input class="f" id="lgQ" placeholder="Search company, role, platform…" style="min-width:240px">
         <button class="btn primary sm" id="btnLead">Add a lead</button>
         <select class="f" id="lgView">
           <option value="all">All leads</option>
-          <option value="unpitched">Never pitched</option>
+          <option value="unpitched">Not used yet</option>
+          <option value="partly">Partly used</option>
           <option value="replied">Got a reply or better</option>
           <option value="closed">Closed</option>
         </select>
@@ -288,6 +293,43 @@
     </div>
   </section>
 
+  <section class="panel" id="p-queue">
+    <div class="phead">
+      <div><h1>Lead queue</h1><p id="qSub">Rey’s leads, and for each contractor whether it has been pitched, passed on, or is still open.</p></div>
+    </div>
+    <div class="grid g3x" id="qKpis"></div>
+    <div class="card" style="margin-top:16px">
+      <h2>Leads <span class="n" id="qCount"></span></h2>
+      <div class="toolbar" style="margin-bottom:12px">
+        <input class="f" id="qQ" placeholder="Search company, role…" style="min-width:220px">
+        <select class="f" id="qView" title="Which leads">
+          <option value="open">Open for my contractors</option>
+          <option value="partly">Partly used</option>
+          <option value="used">Fully used</option>
+          <option value="all">All leads</option>
+        </select>
+        <select class="f" id="qSince" title="Sourced">
+          <option value="30">Sourced in the last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="all">Any time</option>
+        </select>
+        <select class="f" id="qPlat" title="Platform"></select>
+      </div>
+      <div class="qbar" id="qBar">
+        <b id="qSel"></b>
+        <span class="qcodes" id="qCodes"></span>
+        <label class="qdate">Date <input class="f" type="date" id="qDate"></label>
+        <button class="btn primary sm" id="qPitch" type="button">Log as pitched</button>
+        <input class="f" id="qWhy" placeholder="Reason (optional)" maxlength="300">
+        <button class="btn sm" id="qSkip" type="button">Not a fit</button>
+        <button class="btn ghost sm" id="qClear" type="button">Clear</button>
+      </div>
+      <div class="tablewrap"><table id="qTable"></table></div>
+      <div style="text-align:center;margin-top:14px"><button class="btn" id="qMore">Show more</button></div>
+      <p class="note" style="margin-top:12px">Tick leads, tick the contractors, then <b>Log as pitched</b>: each lead goes into the Pitch Log once per contractor, as Sent, with the company, role and link copied from the lead. A contractor that already has the lead (pitched or not a fit) is left out. <b>Not a fit</b> closes a lead for a contractor without pitching it; click the mark to reopen it. A lead is fully used once every contractor has pitched it or passed on it. Use <b>Pitch…</b> on a row to log one with a different status or notes, or to pitch it again.</p>
+    </div>
+  </section>
+
   <section class="panel" id="p-log">
     <div class="phead">
       <div><h1>Pitch log</h1><p>One row per lead pitched under one contractor. Everything on the sales pages is a query over this table.</p></div>
@@ -361,6 +403,10 @@
     <div class="mhead"><b id="pmTitle">Add a pitch</b><button class="btn ghost sm" id="pmX" type="button" aria-label="Close">✕</button></div>
     <form id="pmForm" style="padding:18px" novalidate autocomplete="off">
       <div class="fgrid pmgrid">
+        <div class="fld wide" id="pmLeadF"><span>From Rey’s leads</span>
+          <div class="leadpick"><input class="f" id="pmLead" placeholder="Search a company, role or link to fill the form…" autocomplete="off">
+            <div class="leadlist" id="pmLeadList" role="listbox"></div></div>
+          <span class="note" id="pmLeadOn"></span></div>
         <label class="fld" id="pmCf"><span>Contractor *</span><select class="f" id="pmC"></select></label>
         <label class="fld"><span>Handler</span><select class="f" id="pmH"></select></label>
         <label class="fld" id="pmDf"><span>Date *</span><input class="f" type="date" id="pmD"></label>
@@ -376,6 +422,7 @@
         <label class="fld wide"><span>Notes</span><textarea class="evtext" id="pmNt" rows="3"></textarea></label>
       </div>
       <p class="note" id="pmHint" style="margin-top:12px">The contractor is whose account the pitch is under; the handler is who did the work (whoever covered, if someone was away). Week # is worked out from the date. Give at least a company, a role or a link.</p>
+      <p class="note warn" id="pmWarn" style="margin-top:10px"></p>
       <p class="note" id="pmHist" style="margin-top:10px"></p>
       <button type="submit" hidden></button>
     </form>

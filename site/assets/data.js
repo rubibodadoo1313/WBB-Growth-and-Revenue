@@ -181,6 +181,58 @@ async function dbSetLeadDeleted(id, deleted) {
   if (!rows.length) throw new Error('The database did not accept that change.');
 }
 
+// ---- lead queue
+
+// Leads with, per contractor, whether each has been pitched or marked not a
+// fit (see gr_lead_queue). since: 'YYYY-MM-DD' or null for every lead.
+async function dbLeadQueue(since) {
+  return fetchAll(function () {
+    return sb.rpc('gr_lead_queue', since ? { p_since: since } : {}).select('*')
+      .order('d', { ascending: false }).order('id', { ascending: false });
+  });
+}
+
+// New pitches, returning their ids so the batch can be undone.
+async function dbInsertPitchesReturning(rows) {
+  var res = await ok(await sb.from('gr_pitches').insert(rows).select('id'));
+  return (res || []).map(function (r) { return r.id; });
+}
+
+async function dbUndoPitches(ids) {
+  await ok(await sb.from('gr_pitches').update({ deleted_at: new Date().toISOString() }).in('id', ids).select('id'));
+}
+
+// Not a fit for a contractor: rows of { lead_id, contractor_code, reason }.
+async function dbSkipLeads(rows) {
+  var res = await sb.from('gr_lead_skips').insert(rows).select('id');
+  if (res.error) {
+    if (res.error.code === '42501') throw new Error('You can only mark leads for your own contractors.');
+    throw res.error;
+  }
+  return (res.data || []).map(function (r) { return r.id; });
+}
+
+async function dbUnskipLeads(ids) {
+  var rows = await ok(await sb.from('gr_lead_skips').delete().in('id', ids).select('id'));
+  if (!rows.length) throw new Error('The database did not accept that change. You can only reopen leads for your own contractors.');
+}
+
+// Leads matching a search, newest first, for the pitch form.
+async function dbFindLeads(term) {
+  term = (term || '').replace(/["\\,()*%]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (term.length < 2) return [];
+  return ok(await sb.from('gr_leads').select('id,sourced_on,platform,company,role_title,link,contact_name,email')
+    .is('deleted_at', null)
+    .or(['company', 'role_title', 'link'].map(function (c) { return c + '.ilike."*' + term + '*"'; }).join(','))
+    .order('sourced_on', { ascending: false }).limit(8));
+}
+
+// The first live pitch of a lead under one contractor, if any.
+async function dbLeadPitchedFor(leadId, code) {
+  return ok(await sb.from('gr_pitches').select('id,pitched_on').eq('lead_id', leadId).eq('contractor_code', code)
+    .is('deleted_at', null).order('pitched_on').limit(1).maybeSingle());
+}
+
 // ---- social
 
 var SOCIAL_MAP = { followers: 'f', new_followers: 'nf', impressions: 'im', reach: 'rc', profile_visits: 'pv',

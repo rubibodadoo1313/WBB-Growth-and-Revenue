@@ -591,16 +591,18 @@ function renderLeadTable() {
   var view = $('lgView').value, q = ($('lgQ').value || '').toLowerCase().trim();
   var rows = S.leads.filter(function (l) {
     if (S.m !== 'ALL' && l.d.slice(0, 7) !== S.m) return false;
-    if (view === 'unpitched' && l.np) return false;
+    if (view === 'unpitched' && l.nu) return false;
+    if (view === 'partly' && (!l.nu || l.nu >= SALES_CODES.length)) return false;
     if (view === 'replied' && ['Replied', 'Warm Lead', 'Scheduled DC', 'Closed'].indexOf(l.bo) < 0) return false;
     if (view === 'closed' && l.bo !== 'Closed') return false;
     if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '')).toLowerCase().indexOf(q) < 0) return false;
     return true;
   }).reverse();
   $('lgCount').textContent = n0(rows.length) + ' leads';
+  leadUsage();
   var shown = rows.slice(0, S.leadLimit);
   var html = '<thead><tr><th>Sourced</th><th>Company</th><th>Role</th><th>Platform</th><th>Compensation</th>' +
-    '<th class="num">Pitched under</th><th>Best result</th>' + (can('editLeads') ? '<th></th>' : '') + '</tr></thead><tbody>';
+    '<th class="num">Used for</th><th>Best result</th>' + (can('editLeads') ? '<th></th>' : '') + '</tr></thead><tbody>';
   S.shownLeads = shown;
   shown.forEach(function (l) {
     html += '<tr><td class="tight">' + esc(l.d) + (l.inf ? '<span class="sub">inferred</span>' : '') + '</td>' +
@@ -609,7 +611,9 @@ function renderLeadTable() {
         : '<span class="trunc">' + esc(l.r || '—') + '</span>') + '</td>' +
       '<td class="tight">' + esc(l.p || '—') + '</td>' +
       '<td class="tight">' + (l.cp ? esc(l.cp.slice(0, 28)) : '<span class="note">—</span>') + '</td>' +
-      '<td class="num">' + (l.np ? l.nc + (l.nc === 1 ? ' contractor' : ' contractors') : '<span class="bad">never</span>') + '</td>' +
+      '<td class="num" title="' + (l.np ? n0(l.np) + (l.np === 1 ? ' pitch' : ' pitches') : 'never pitched') + '">' +
+        (l.nu ? '<span class="' + (l.nu >= SALES_CODES.length ? 'ok' : 'warn') + '">' + l.nu + ' of ' + SALES_CODES.length + '</span>'
+          : '<span class="bad">not yet</span>') + '</td>' +
       '<td class="tight">' + (l.bo ? '<span class="chip" style="color:' + (SCOLOR[l.bo] || 'var(--muted)') + '"><i></i>' + esc(l.bo) + '</span>' : '<span class="note">—</span>') + '</td>' +
       (can('editLeads') ? '<td class="tight"><button class="btn sm" data-le="' + shown.indexOf(l) + '">Edit</button> <button class="btn sm danger" data-ld="' + shown.indexOf(l) + '">Delete</button></td>' : '') + '</tr>';
   });
@@ -620,6 +624,265 @@ function renderLeadTable() {
   for (var b = 0; b < ld.length; b++) ld[b].onclick = function () { deleteLead(S.shownLeads[+this.dataset.ld]); };
   $('lgMore').style.display = rows.length > S.leadLimit ? '' : 'none';
   $('lgMore').textContent = 'Show more (' + n0(rows.length - S.leadLimit) + ' hidden)';
+}
+
+// How far each lead in the month picked has been used: pitched or passed on
+// for none, some or all of the contractors. The goal is that every lead is used.
+function leadUsage() {
+  var total = SALES_CODES.length, waiting = [], partly = 0, full = 0, n = 0;
+  (S.leads || []).forEach(function (l) {
+    if (S.m !== 'ALL' && l.d.slice(0, 7) !== S.m) return;
+    n++;
+    if (!l.nu) waiting.push(l); else if (l.nu >= total) full++; else partly++;
+  });
+  var oldest = waiting.reduce(function (a, l) { return !a || l.d < a.d ? l : a; }, null);
+  $('lgUse').innerHTML =
+    kpi('Not used yet', n0(waiting.length), oldest ? 'oldest sourced ' + oldest.d + ', ' + daysAgo(oldest.d) + ' days ago' : 'none waiting', 'var(--red)') +
+    kpi('Partly used', n0(partly), pct1(partly, n) + ' of leads · some contractors still open', 'var(--amber)') +
+    kpi('Fully used', n0(full), pct1(full, n) + ' of leads · all ' + total + ' contractors pitched or passed', 'var(--green)');
+}
+
+// ---------------------------------------------------------------- lead queue
+
+// Rey's leads, tracked per contractor. A lead is never used up by one person:
+// Apple pitching it for HFC shows on the lead for everyone and leaves it open
+// for AB, MAP and KPK. Each row's st maps a contractor code to
+//   { k:'p', n, d, h, b }  pitched (count, first date, handler id, best status rank)
+//   { k:'x', id, d, h, why } marked not a fit
+// and a contractor missing from st is still open.
+var BEST_NAME = { 6: 'Closed', 5: 'Scheduled DC', 4: 'Warm Lead', 3: 'Replied', 1: 'Sent' };
+
+function queueSince(key) {
+  if (key === 'all') return null;
+  var d = new Date(); d.setDate(d.getDate() - (+key));
+  return d.toISOString().slice(0, 10);
+}
+
+function loadQueue(force) {
+  var key = $('qSince').value;
+  if (!force && S.queue && S.queueKey === key) { renderQueueTable(); return; }
+  S.queueKey = key;
+  $('qTable').innerHTML = '<tbody><tr><td class="loadnote">Loading leads…</td></tr></tbody>';
+  dbLeadQueue(queueSince(key))
+    .then(function (rows) {
+      rows.forEach(function (r) { r.st = r.st || {}; });
+      S.queue = rows;
+      if (S.queueSel) {
+        var live = {}; rows.forEach(function (r) { live[r.id] = 1; });
+        Object.keys(S.queueSel).forEach(function (id) { if (!live[id]) delete S.queueSel[id]; });
+      }
+    })
+    .catch(function (e) { S.queue = []; toast('Could not load the leads: ' + (e.message || e)); })
+    .then(function () { if (S.page === 'queue') renderQueueTable(); });
+}
+
+function leadUsed(l) { return SALES_CODES.filter(function (c) { return !!l.st[c]; }).length; }
+function leadOpenFor(l, list) { return list.filter(function (c) { return !l.st[c]; }); }
+function daysAgo(iso) { return Math.max(0, Math.round((Date.now() - new Date(iso + 'T00:00:00').getTime()) / 864e5)); }
+
+function renderQueue() {
+  if (!S.queueSel) S.queueSel = {};
+  if (!S.queueCodes) S.queueCodes = {};
+  if (!$('qDate').value) $('qDate').value = new Date().toISOString().slice(0, 10);
+  loadQueue(false);
+}
+
+function renderQueueTable() {
+  var all = S.queue || [], mine = codes(), total = SALES_CODES.length;
+  var view = $('qView').value, q = ($('qQ').value || '').toLowerCase().trim(), plat = $('qPlat').value;
+
+  // platforms present, for the filter
+  var plats = {};
+  all.forEach(function (l) { plats[l.p || 'Unspecified'] = 1; });
+  var keep = plat;
+  $('qPlat').innerHTML = '<option value="ALL">All platforms</option>' + Object.keys(plats).sort().map(function (p) {
+    return '<option' + (p === keep ? ' selected' : '') + '>' + esc(p) + '</option>';
+  }).join('');
+  if (keep && !plats[keep]) $('qPlat').value = 'ALL';
+  plat = $('qPlat').value;
+
+  // KPIs over everything loaded, before the view and search narrow it
+  var open = all.filter(function (l) { return leadOpenFor(l, mine).length; });
+  var used = all.filter(function (l) { return leadUsed(l) >= total; }).length;
+  var oldest = open.reduce(function (a, l) { return !a || l.d < a.d ? l : a; }, null);
+  var who = S.c === 'ALL' ? (can('seeAll') ? 'any contractor' : 'your contractors') : mine.join(' + ');
+  var span = { '30': 'the last 30 days', '90': 'the last 90 days', all: 'any time' }[S.queueKey] || '';
+  $('qSub').textContent = 'Rey’s leads sourced in ' + span + ', and for each contractor whether it has been pitched, passed on, or is still open.';
+  $('qKpis').innerHTML =
+    kpi('Open for ' + who, n0(open.length), 'of ' + n0(all.length) + ' leads sourced in ' + span, 'var(--orange)') +
+    kpi('Fully used', pct1(used, all.length), n0(used) + ' leads pitched or passed on for all ' + total + ' contractors', 'var(--green)') +
+    kpi('Oldest open lead', oldest ? daysAgo(oldest.d) + ' days' : '—',
+      oldest ? 'sourced ' + oldest.d + ' · ' + (oldest.co || oldest.r || 'no company') : 'nothing waiting', 'var(--red)');
+
+  var rows = all.filter(function (l) {
+    var u = leadUsed(l);
+    if (view === 'open' && !leadOpenFor(l, mine).length) return false;
+    if (view === 'partly' && (u === 0 || u >= total)) return false;
+    if (view === 'used' && u < total) return false;
+    if (plat !== 'ALL' && (l.p || 'Unspecified') !== plat) return false;
+    if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.l || '')).toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+  if (view === 'open') rows = rows.slice().reverse();      // oldest first: the ones waiting longest
+  $('qCount').textContent = n0(rows.length) + ' leads';
+  var limit = S.queueLimit || 100, shown = rows.slice(0, limit);
+  S.queueShown = shown;
+
+  var allTicked = shown.length && shown.every(function (l) { return S.queueSel[l.id]; });
+  var html = '<thead><tr><th class="tight"><input type="checkbox" id="qAll" aria-label="Select all shown"' + (allTicked ? ' checked' : '') + '></th>' +
+    '<th>Sourced</th><th>Company</th><th>Role</th><th>Platform</th><th>Pay</th><th>Contractors</th><th></th></tr></thead><tbody>';
+  shown.forEach(function (l, i) {
+    html += '<tr' + (S.queueSel[l.id] ? ' class="sel"' : '') + '><td class="tight"><input type="checkbox" data-qi="' + i + '"' + (S.queueSel[l.id] ? ' checked' : '') + ' aria-label="Select lead"></td>' +
+      '<td class="tight">' + esc(l.d) + '<span class="sub">' + daysAgo(l.d) + ' days ago</span></td>' +
+      '<td>' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
+      '<td>' + (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener"><span class="trunc">' + esc(l.r || 'link') + '</span></a>'
+        : '<span class="trunc">' + esc(l.r || '—') + '</span>') + '</td>' +
+      '<td class="tight">' + esc(l.p || '—') + '</td>' +
+      '<td class="tight">' + (l.cp ? esc(l.cp.slice(0, 24)) : '<span class="note">—</span>') + '</td>' +
+      '<td><div class="qchips">' + SALES_CODES.map(function (c) { return queueChip(l, c, i, mine); }).join('') + '</div></td>' +
+      '<td class="tight"><button class="btn sm" data-qp="' + i + '">Pitch…</button></td></tr>';
+  });
+  $('qTable').innerHTML = shown.length ? html + '</tbody>'
+    : '<tbody><tr><td class="empty">' + (view === 'open' ? 'Nothing open for ' + esc(who) + ' in this range. Every lead has been pitched or passed on.' : 'No leads match') + '</td></tr></tbody>';
+  $('qMore').style.display = rows.length > limit ? '' : 'none';
+  $('qMore').textContent = 'Show more (' + n0(rows.length - limit) + ' hidden)';
+
+  var t = $('qTable');
+  if ($('qAll')) $('qAll').onchange = function () {
+    var on = this.checked;
+    S.queueShown.forEach(function (l) { if (on) S.queueSel[l.id] = 1; else delete S.queueSel[l.id]; });
+    renderQueueTable();
+  };
+  t.querySelectorAll('input[data-qi]').forEach(function (b) {
+    b.onchange = function () {
+      var l = S.queueShown[+this.dataset.qi];
+      if (this.checked) S.queueSel[l.id] = 1; else delete S.queueSel[l.id];
+      this.closest('tr').classList.toggle('sel', this.checked);
+      queueBar();
+    };
+  });
+  t.querySelectorAll('button[data-qp]').forEach(function (b) {
+    b.onclick = function () { openPitch(null, S.queueShown[+this.dataset.qp]); };
+  });
+  t.querySelectorAll('button[data-qx]').forEach(function (b) {
+    b.onclick = function () { reopenLead(S.queueShown[+this.dataset.qi], this.dataset.qx); };
+  });
+  queueBar();
+}
+
+function queueChip(l, c, i, mine) {
+  var s = l.st[c], my = mine.indexOf(c) >= 0;
+  if (!s) return '<span class="qc o' + (my ? ' my' : '') + '" title="' + c + ': open">' + c + '<small>open</small></span>';
+  var who = s.h ? nameOf(s.h) : '';
+  if (s.k === 'p') {
+    var tip = c + ': pitched ' + s.d + (who ? ' by ' + who : '') + (s.n > 1 ? ' (' + s.n + ' pitches)' : '') +
+      ' · best result: ' + (BEST_NAME[s.b] || 'Sent');
+    return '<span class="qc p" title="' + esc(tip) + '">' + c + ' ✓<small>' + esc(who || 'pitched') + ' · ' + esc(s.d.slice(5)) + '</small></span>';
+  }
+  var tipx = c + ': not a fit' + (who ? ', marked by ' + who : '') + ' on ' + s.d + (s.why ? ' · ' + s.why : '');
+  var canOpen = can('seeAll') || visibleCodes().indexOf(c) >= 0;
+  return canOpen
+    ? '<button type="button" class="qc x" data-qx="' + c + '" data-qi="' + i + '" title="' + esc(tipx + ' · click to reopen') + '">' + c + ' ✕<small>not a fit</small></button>'
+    : '<span class="qc x" title="' + esc(tipx) + '">' + c + ' ✕<small>not a fit</small></span>';
+}
+
+// The action bar: shows while leads are ticked.
+function queueBar() {
+  var ids = Object.keys(S.queueSel || {});
+  $('qBar').classList.toggle('on', ids.length > 0);
+  if (!ids.length) return;
+  $('qSel').textContent = ids.length + (ids.length === 1 ? ' lead' : ' leads') + ' ·';
+  var list = visibleCodes();
+  $('qCodes').innerHTML = 'for ' + list.map(function (c) {
+    return '<label class="qtick"><input type="checkbox" value="' + c + '"' + (S.queueCodes[c] ? ' checked' : '') + '> ' + c + '</label>';
+  }).join('');
+  $('qCodes').querySelectorAll('input').forEach(function (b) {
+    b.onchange = function () { if (this.checked) S.queueCodes[this.value] = 1; else delete S.queueCodes[this.value]; };
+  });
+}
+
+function queueSelection() {
+  var byId = {};
+  (S.queue || []).forEach(function (l) { byId[l.id] = l; });
+  var leads = Object.keys(S.queueSel).map(function (id) { return byId[id]; }).filter(Boolean);
+  var picked = visibleCodes().filter(function (c) { return S.queueCodes[c]; });
+  return { leads: leads, codes: picked };
+}
+
+// Every ticked lead x ticked contractor that is still open; the rest are left out.
+function queuePairs(sel) {
+  var pairs = [], skipped = 0;
+  sel.leads.forEach(function (l) {
+    sel.codes.forEach(function (c) { if (l.st[c]) skipped++; else pairs.push([l, c]); });
+  });
+  return { pairs: pairs, left: skipped };
+}
+
+function leftOutNote(n) { return n ? ' Left out ' + n + ' already pitched or marked not a fit.' : ''; }
+
+async function queuePitch() {
+  var sel = queueSelection();
+  if (!sel.codes.length) { toast('Tick at least one contractor first.'); return; }
+  var day = $('qDate').value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) { toast('Pick a date first.'); return; }
+  var w = queuePairs(sel);
+  if (!w.pairs.length) { toast('Nothing to log: every ticked lead already has those contractors.'); return; }
+  var rows = w.pairs.map(function (pr) {
+    var l = pr[0];
+    return {
+      lead_id: l.id, contractor_code: pr[1], pitched_on: day, status: 'Sent', source: 'manual',
+      platform: l.p || null, company: l.co || null, role_title: l.r || null, link: l.l || null,
+      contact_name: l.n || null, email: l.e || null, handled_by: defaultHandler(pr[1]) || null
+    };
+  });
+  $('qPitch').disabled = true;
+  var ids;
+  try { ids = await dbInsertPitchesReturning(rows); }
+  catch (e) { $('qPitch').disabled = false; toast('Could not log them: ' + (e.message || e)); return; }
+  $('qPitch').disabled = false;
+  S.queueSel = {};
+  afterQueueChange();
+  toast('Logged ' + rows.length + (rows.length === 1 ? ' pitch' : ' pitches') + ' as Sent.' + leftOutNote(w.left), 'Undo', async function () {
+    try { await dbUndoPitches(ids); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
+    afterQueueChange();
+    toast('Undone. Those pitches are deleted (MGP or Admin can still restore them).');
+  });
+}
+
+async function queueSkip() {
+  var sel = queueSelection();
+  if (!sel.codes.length) { toast('Tick at least one contractor first.'); return; }
+  var w = queuePairs(sel);
+  if (!w.pairs.length) { toast('Nothing to mark: every ticked lead already has those contractors.'); return; }
+  var why = $('qWhy').value.trim() || null;
+  var ids;
+  $('qSkip').disabled = true;
+  try { ids = await dbSkipLeads(w.pairs.map(function (pr) { return { lead_id: pr[0].id, contractor_code: pr[1], reason: why }; })); }
+  catch (e) { $('qSkip').disabled = false; toast('Could not mark them: ' + (e.message || e)); return; }
+  $('qSkip').disabled = false;
+  S.queueSel = {}; $('qWhy').value = '';
+  afterQueueChange(true);
+  toast('Marked ' + ids.length + ' as not a fit.' + leftOutNote(w.left), 'Undo', async function () {
+    try { await dbUnskipLeads(ids); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
+    afterQueueChange(true);
+  });
+}
+
+async function reopenLead(l, code) {
+  var s = l && l.st[code];
+  if (!s || s.k !== 'x') return;
+  if (!window.confirm('Reopen this lead for ' + code + '?\n\n' + (l.co || 'No company') + ' · ' + (l.r || 'no role') +
+    '\n\nIt was marked not a fit' + (s.why ? ' (' + s.why + ')' : '') + '. It will show as open again.')) return;
+  try { await dbUnskipLeads([s.id]); } catch (e) { toast('Could not reopen it: ' + (e.message || e)); return; }
+  afterQueueChange(true);
+  toast('Reopened for ' + code + '.');
+}
+
+// Pitches changed: the queue, the pitch lists and the figures all move.
+function afterQueueChange(marksOnly) {
+  S.leads = null;
+  if (!marksOnly) { invalidatePitches(); S.live = null; S.logPage = null; refreshSummary(); }
+  if (S.page === 'queue') loadQueue(true); else S.queue = null;
 }
 
 // ---------------------------------------------------------------- social
@@ -1379,7 +1642,7 @@ var ROLES = {
   mgp:     { id: 'mgp', label: 'Leader · supervisor', edit: true, editLeads: true, editSocial: true, manage: true, evaluate: true, seeAll: true },
   // A sales person works only their own contractors: the pitch pages, nothing else.
   sales:   { id: 'sales', label: 'Sales', edit: true, seeAll: false,
-             pages: ['overview', 'weekly', 'performance', 'analytics', 'pipeline', 'log'] },
+             pages: ['overview', 'weekly', 'performance', 'analytics', 'pipeline', 'queue', 'log'] },
   // Rey sources leads: his page, with his leads editable.
   leadgen: { id: 'leadgen', label: 'Lead generation', editLeads: true, seeAll: false, pages: ['leadgen'] },
   // Noe runs the social channels: the social page and its daily log.
@@ -1414,6 +1677,7 @@ function recall(key, fallback) {
 var ICONS = {
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>',
   trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   share: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
@@ -1429,7 +1693,7 @@ var NAV = [
   { sec: 'Dashboards', items: [['overview', 'Overview', 'grid'], ['weekly', 'Weekly', 'cal'], ['leadgen', 'Lead Gen', 'search'],
     ['performance', 'Sales', 'trend'], ['social', 'Social', 'share']] },
   { sec: 'Analysis', items: [['analytics', 'Analytics', 'bars'], ['pipeline', 'Pipeline', 'funnel']] },
-  { sec: 'Records', items: [['log', 'Pitch Log', 'list'], ['data', 'Data', 'db']] },
+  { sec: 'Records', items: [['queue', 'Lead queue', 'inbox'], ['log', 'Pitch Log', 'list'], ['data', 'Data', 'db']] },
   { sec: 'Team', items: [['evals', 'Evaluations', 'check'], ['manage', 'Manage', 'sliders']] }
 ];
 
@@ -1920,7 +2184,7 @@ var STATUS_CHOICES = ['Sent', 'Pending', 'Replied', 'Warm Lead', 'Scheduled DC',
 
 // ---- edit one pitch
 
-function openPitch(row) {
+function openPitch(row, lead) {
   S.editing = row || null;
   var choices = visibleCodes();
   var fallback = codes().length === 1 ? codes()[0] : choices[0];
@@ -1938,7 +2202,7 @@ function openPitch(row) {
   }).join('');
   S.handlerTouched = !!row;
   $('pmH').onchange = function () { S.handlerTouched = true; };
-  $('pmC').onchange = function () { if (!S.handlerTouched) $('pmH').value = defaultHandler(this.value); };
+  $('pmC').onchange = function () { if (!S.handlerTouched) $('pmH').value = defaultHandler(this.value); checkLeadRepeat(); };
   var plat = row ? row.p : '';
   $('pmP').innerHTML = '<option value="">Choose…</option>' + PITCH_PLATFORMS.map(function (p) {
     return '<option' + (plat === p ? ' selected' : '') + '>' + p + '</option>';
@@ -1959,6 +2223,20 @@ function openPitch(row) {
   $('pmAnother').style.display = row ? 'none' : '';
   $('pmMsg').textContent = row && row.ed ? 'Last changed by ' + row.ed.by + ' on ' + row.ed.at + '.' : '';
   $('pmHist').textContent = '';
+  // Which of Rey's leads this pitch comes from. New pitches can pick one;
+  // an edited pitch keeps the one it has.
+  $('pmLeadF').style.display = row ? 'none' : '';
+  $('pmLead').value = ''; $('pmLeadList').innerHTML = '';
+  setPitchLead(null);
+  if (lead) {
+    if (lead.st && lead.st[$('pmC').value] && !S.handlerTouched) {
+      // open the form on a contractor the lead is still open for, if there is one
+      var free = choices.filter(function (c) { return !lead.st[c]; })[0];
+      if (free) { $('pmC').value = free; $('pmH').value = defaultHandler(free); }
+    }
+    fillFromLead({ id: lead.id, sourced_on: lead.d, platform: lead.p, company: lead.co, role_title: lead.r,
+      link: lead.l, contact_name: lead.n, email: lead.e });
+  }
   markBad([]);
   $('pitchModal').classList.add('on');
   (row ? $('pmS') : $('pmN')).focus();
@@ -1967,6 +2245,66 @@ function openPitch(row) {
       if (S.editing === row && lines.length) $('pmHist').innerHTML = '<b>Status history</b><br>' + lines.map(esc).join('<br>');
     }).catch(function () { /* history is a courtesy; the edit still works */ });
   }
+}
+
+// ---- the lead a new pitch comes from
+
+function setPitchLead(lead) {
+  S.pmLead = lead;
+  $('pmLeadOn').innerHTML = lead
+    ? 'From the lead sourced ' + esc(lead.d) + ': ' + esc(lead.label) + ' <button class="btn ghost sm" type="button" id="pmLeadX">Unlink</button>'
+    : '';
+  if (lead) $('pmLeadX').onclick = function () { setPitchLead(null); };
+  $('pmWarn').textContent = '';
+  if (lead) checkLeadRepeat();
+}
+
+function fillFromLead(l) {
+  $('pmCo').value = l.company || '';
+  $('pmR').value = l.role_title || '';
+  $('pmL').value = l.link || '';
+  if (l.contact_name) $('pmN').value = l.contact_name;
+  if (l.email) $('pmE').value = l.email;
+  if (l.platform) {
+    if (!Array.prototype.some.call($('pmP').options, function (o) { return o.value === l.platform; })) {
+      $('pmP').insertAdjacentHTML('beforeend', '<option>' + esc(l.platform) + '</option>');
+    }
+    $('pmP').value = l.platform;
+  }
+  $('pmLead').value = ''; $('pmLeadList').innerHTML = '';
+  setPitchLead({ id: l.id, d: l.sourced_on, label: [l.company, l.role_title].filter(Boolean).join(' · ') || 'no company' });
+}
+
+// Same lead, same contractor again: allowed (a re-pitch), but say so.
+function checkLeadRepeat() {
+  var lead = S.pmLead, code = $('pmC').value;
+  $('pmWarn').textContent = '';
+  if (!lead || !code || S.editing) return;
+  dbLeadPitchedFor(lead.id, code).then(function (hit) {
+    if (hit && S.pmLead === lead && $('pmC').value === code) {
+      $('pmWarn').textContent = 'This lead was already pitched for ' + code + ' on ' + hit.pitched_on + '. Saving logs it again for ' + code + '.';
+    }
+  }).catch(function () { /* the warning is a courtesy */ });
+}
+
+var leadSearchTimer = null;
+function searchLeadsForPitch() {
+  clearTimeout(leadSearchTimer);
+  var term = $('pmLead').value;
+  if (term.trim().length < 2) { $('pmLeadList').innerHTML = ''; return; }
+  leadSearchTimer = setTimeout(function () {
+    dbFindLeads(term).then(function (rows) {
+      if ($('pmLead').value !== term) return;
+      S.pmLeadHits = rows;
+      $('pmLeadList').innerHTML = rows.length ? rows.map(function (l, i) {
+        return '<button type="button" role="option" data-li="' + i + '"><b>' + esc(l.company || 'No company') + '</b> · ' +
+          esc(l.role_title || 'no role') + '<small>' + esc(l.platform || '—') + ' · sourced ' + esc(l.sourced_on) + '</small></button>';
+      }).join('') : '<div class="note" style="padding:8px 10px">No lead matches. Fill the form in by hand.</div>';
+      $('pmLeadList').querySelectorAll('button[data-li]').forEach(function (b) {
+        b.onclick = function () { fillFromLead(S.pmLeadHits[+this.dataset.li]); };
+      });
+    }).catch(function (e) { $('pmLeadList').innerHTML = '<div class="note" style="padding:8px 10px">Could not search: ' + esc(e.message || e) + '</div>'; });
+  }, 250);
 }
 
 function handlerChoices(current) {
@@ -2001,6 +2339,7 @@ async function savePitch(another) {
     notes: $('pmNt').value.trim() || null, follow_up_on: $('pmFu').value || null,
     handled_by: $('pmH').value || null
   };
+  if (!row && S.pmLead) f.lead_id = S.pmLead.id;
   if (!f.contractor_code) { bad.push('pmCf'); problems.push('pick a contractor'); }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.pitched_on)) { bad.push('pmDf'); problems.push('pick a date'); }
   if (f.email && !$('pmE').checkValidity()) { bad.push('pmEf'); problems.push('the email does not look right'); }
@@ -2024,6 +2363,7 @@ async function savePitch(another) {
   }
   $('pmSave').disabled = $('pmAnother').disabled = false;
   S.live = null;
+  S.queue = null; S.leads = null;                 // a pitch can use up a lead
   if (row && S.logPage) {
     // an edit: fetch just that row again and put it back where it was
     var fresh = await dbPitchById(row.id).catch(function () { return null; });
@@ -2034,7 +2374,8 @@ async function savePitch(another) {
   }
   if (another) {
     // keep what usually repeats (contractor, date, platform, status), clear the rest
-    ['pmN', 'pmE', 'pmCo', 'pmR', 'pmL', 'pmFu', 'pmNt'].forEach(function (id) { $(id).value = ''; });
+    ['pmN', 'pmE', 'pmCo', 'pmR', 'pmL', 'pmFu', 'pmNt', 'pmLead'].forEach(function (id) { $(id).value = ''; });
+    setPitchLead(null);
     $('pmMsg').textContent = 'Saved. Add the next one.';
     $('pmN').focus();
   } else {
@@ -2506,7 +2847,7 @@ function setupAdmin() {
 
 // Pages that are about pitches follow the contractor picker; Lead Gen and
 // Social are not split by contractor, so the picker would do nothing there.
-var USES_CONTRACTOR = { overview: 1, weekly: 1, performance: 1, analytics: 1, log: 1, pipeline: 1 };
+var USES_CONTRACTOR = { overview: 1, weekly: 1, queue: 1, performance: 1, analytics: 1, log: 1, pipeline: 1 };
 
 function show(page) {
   if (!pageAllowed(page)) page = homePage();
@@ -2514,7 +2855,7 @@ function show(page) {
   $('selC').style.visibility = USES_CONTRACTOR[page] ? '' : 'hidden';
   $('filters').style.display = (page === 'evals' || page === 'manage') ? 'none' : '';
   // The Weekly page has its own week picker in place of the month one.
-  $('filters').querySelector('.mnav').style.visibility = page === 'weekly' ? 'hidden' : '';
+  $('filters').querySelector('.mnav').style.visibility = (page === 'weekly' || page === 'queue') ? 'hidden' : '';
   var tabs = document.querySelectorAll('#tabs button'), i;
   for (i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.p === page);
   var panels = document.querySelectorAll('.panel');
@@ -2535,6 +2876,7 @@ function render() {
   else if (S.page === 'analytics') renderAnalytics();
   else if (S.page === 'evals') renderEvals();
   else if (S.page === 'manage') renderManage();
+  else if (S.page === 'queue') renderQueue();
   else if (S.page === 'log') renderLog();
   else if (S.page === 'pipeline') renderPipeline();
   else if (S.page === 'data') renderData();
@@ -2555,6 +2897,14 @@ function boot() {
   $('logH').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logMore').onclick = function () { loadLogPage(true); };
   $('lgView').onchange = function () { S.leadLimit = 100; renderLeadTable(); };
+  $('qView').onchange = $('qPlat').onchange = function () { S.queueLimit = 100; renderQueueTable(); };
+  $('qQ').oninput = function () { S.queueLimit = 100; renderQueueTable(); };
+  $('qSince').onchange = function () { S.queueLimit = 100; loadQueue(false); };
+  $('qMore').onclick = function () { S.queueLimit = (S.queueLimit || 100) + 100; renderQueueTable(); };
+  $('qPitch').onclick = queuePitch;
+  $('qSkip').onclick = queueSkip;
+  $('qClear').onclick = function () { S.queueSel = {}; renderQueueTable(); };
+  $('pmLead').oninput = searchLeadsForPitch;
   $('lgQ').oninput = function () { S.leadLimit = 100; renderLeadTable(); };
   $('lgMore').onclick = function () { S.leadLimit += 100; renderLeadTable(); };
   setupPitchForm();
