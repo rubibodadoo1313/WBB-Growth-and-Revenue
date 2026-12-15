@@ -1959,6 +1959,7 @@ function renderTeamTable() {
         if (mayChange(m)) acts = '<button class="btn sm danger" data-uninvite="' + i + '">Remove</button>';
       } else {
         if (self || mayChange(m)) acts += '<button class="btn sm" data-rename="' + i + '">Rename</button> ';
+        if (S.role === 'admin') acts += '<button class="btn sm" data-email="' + i + '">Change email</button> ';
         if (!self && mayChange(m)) acts += m.active ? '<button class="btn sm danger" data-left="' + i + '">Mark as left</button>'
           : '<button class="btn sm" data-back="' + i + '">Bring back</button>';
       }
@@ -1975,6 +1976,7 @@ function renderTeamTable() {
       for (var k = 0; k < bs.length; k++) bs[k].onclick = function () { fn(S.team[+this.getAttribute('data-' + attr)]); };
     }
     bind('rename', renameMember);
+    bind('email', changeEmail);
     bind('left', function (m) { setMemberActive(m, false); });
     bind('back', function (m) { setMemberActive(m, true); });
     bind('uninvite', removeInvite);
@@ -2082,6 +2084,24 @@ function renameMember(m) {
       if (!name) { $('mmMsg').textContent = 'Give a name.'; return false; }
       await dbRenameMember(m.id, name);
       await reloadKeepingPage(m.name + ' is now ' + name + '.');
+    });
+}
+
+// Admin only: moves a login to a new address. Same account, so contractors,
+// credit and past work stay with the person; the password stays too.
+function changeEmail(m) {
+  var self = S.user && m.id === S.user.id;
+  openMm('Change ' + m.name + '\u2019s email',
+    '<label class="fld wide"><span>Now</span><input class="f" value="' + esc(m.email || '') + '" disabled></label>' +
+    '<label class="fld wide"><span>New email *</span><input class="f" type="email" id="mmEmail" placeholder="The address they will sign in with"></label>',
+    'They sign in with the new address from now on, with the same password, and the old address stops working. ' +
+    'Their contractors and all their past work stay with them.' +
+    (self ? '' : ' Anyone signed in on this account is signed out. If someone else might know the password, ask ' + esc(m.name) + ' to use <b>Change password</b> after signing in.'),
+    'Change email', async function () {
+      var email = $('mmEmail').value.trim();
+      if (!email || !$('mmEmail').checkValidity()) { $('mmMsg').textContent = 'Give the new email.'; return false; }
+      await dbChangeEmail(m.id, email);
+      await reloadKeepingPage(m.name + ' now signs in with ' + email.toLowerCase() + '.');
     });
 }
 

@@ -360,4 +360,5 @@ async function dbTeam() { return ok(await sb.rpc('gr_team')); }
 async function dbAddMember(email, name, role) { return ok(await sb.rpc('gr_add_member', { p_email: email, p_name: name, p_role: role })); }
 async function dbRenameMember(id, name) { await ok(await sb.rpc('gr_rename_member', { p_id: id, p_name: name })); }
 async function dbSetMemberActive(id, active) { await ok(await sb.rpc('gr_set_member_active', { p_id: id, p_active: active })); }
+async function dbChangeEmail(id, email) { await ok(await sb.rpc('gr_change_email', { p_id: id, p_email: email })); }
 async function dbRemoveInvite(email) { await ok(await sb.rpc('gr_remove_invite', { p_email: email })); }

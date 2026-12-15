@@ -235,7 +235,7 @@
     if (!STAFF) return name === 'gr_team' ? { data: [], error: null } : err('Only the admin or the team leader can change the team.');
     var guard = function (role) { return (role === 'admin' || role === 'mgp') && ROLE !== 'admin'; };
     if (name === 'gr_team') {
-      var rows = d.gr_profiles.map(function (p) { return { id: p.id, name: p.display_name, role: p.role, active: p.active, email: p.display_name.toLowerCase().replace(/ /g, '.') + '@example.test', status: p.active ? 'active' : 'left' }; });
+      var rows = d.gr_profiles.map(function (p) { return { id: p.id, name: p.display_name, role: p.role, active: p.active, email: p.email || p.display_name.toLowerCase().replace(/ /g, '.') + '@example.test', status: p.active ? 'active' : 'left' }; });
       d.invites.forEach(function (i) { rows.push({ id: null, name: i.name, role: i.role, active: true, email: i.email, status: 'waiting' }); });
       return { data: rows, error: null };
     }
@@ -250,6 +250,14 @@
     if (name === 'gr_rename_member') {
       if (target.id !== ME && guard(target.role)) return err('Only the admin can add or change a Leader or an Admin.');
       target.display_name = a.p_name; return { data: null, error: null };
+    }
+    if (name === 'gr_change_email') {
+      if (ROLE !== 'admin') return err('Only the admin can change a sign-in email.');
+      var e = (a.p_email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return err('That email does not look right.');
+      var taken = d.gr_profiles.some(function (p) { return (p.email || p.display_name.toLowerCase().replace(/ /g, '.') + '@example.test') === e; });
+      if (taken) return err('That email already has its own login.');
+      target.email = e; return { data: null, error: null };
     }
     if (name === 'gr_set_member_active') {
       if (guard(target.role)) return err('Only the admin can add or change a Leader or an Admin.');
