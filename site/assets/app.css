@@ -300,3 +300,7 @@ td.muted{color:var(--muted)}
 #asWhat .sub{display:block}
 .note.warn{color:var(--amber-ink);font-style:normal}
 .note.warn:empty{display:none}
+/* Small label/value tables sit in half-width cards: let them fit the card
+   instead of the 960px floor meant for the wide lists. */
+table.kv{min-width:0}
+table.kv td:first-child{color:var(--ink-2)}

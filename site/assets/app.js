@@ -1530,7 +1530,7 @@ function renderData() {
     ['Missing email', n0(q.missing_email)],
     ['Missing status', n0(q.missing_status)]
   ];
-  var html = '<div class="tablewrap"><table><tbody>';
+  var html = '<div class="tablewrap"><table class="kv"><tbody>';
   for (var i = 0; i < lines.length; i++)
     html += '<tr><td>' + esc(lines[i][0]) + '</td><td class="num"><b>' + lines[i][1] + '</b></td></tr>';
   html += '</tbody></table></div>';
