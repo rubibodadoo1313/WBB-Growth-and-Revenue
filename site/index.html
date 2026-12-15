@@ -81,19 +81,16 @@
       <div><h1 id="ovHello">Overview</h1><p id="ovSub">Loading…</p></div>
     </div>
     <div class="grid g3x" id="ovKpis"></div>
-    <div class="grid g2" style="margin-top:16px">
-      <div class="card">
-        <h2>Pitches and leads by month <span class="n" id="ovTrendNote"></span></h2>
-        <div id="ovTrend"></div>
-      </div>
-      <div class="card">
-        <h2>Funnel <span class="n">Pitches and leads</span></h2>
-        <div id="ovFunnel"></div>
-      </div>
+    <!-- The trend and the funnel are wide and short, so each gets a full row
+         (the funnel's two halves side by side) instead of stretching beside
+         a taller card. -->
+    <div class="card" style="margin-top:16px">
+      <h2>Pitches and leads by month <span class="n" id="ovTrendNote"></span></h2>
+      <div id="ovTrend"></div>
     </div>
-    <div class="card" style="margin-top:16px" id="ovTeamCard">
-      <h2>The team <span class="n">Follows the month picker</span></h2>
-      <div class="tgrid team" id="ovTeam"></div>
+    <div class="card" style="margin-top:16px">
+      <h2>Funnel <span class="n">Pitches and leads</span></h2>
+      <div id="ovFunnel"></div>
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card">
@@ -104,6 +101,10 @@
         <h2>Per working day <span class="n">Volume ÷ days worked</span></h2>
         <div id="ovRate"></div>
       </div>
+    </div>
+    <div class="card" style="margin-top:16px" id="ovTeamCard">
+      <h2>The team <span class="n">Follows the month picker</span></h2>
+      <div class="tgrid team" id="ovTeam"></div>
     </div>
   </section>
 

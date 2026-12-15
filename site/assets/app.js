@@ -173,7 +173,7 @@ function strayMonths() {
 // A null value leaves a gap rather than being drawn as zero.
 function lineChart(series, labels, opts) {
   opts = opts || {};
-  var W = 640, H = 210, padL = 42, padR = 12, padT = 12, padB = 26;
+  var W = opts.w || 640, H = opts.h || 210, padL = 42, padR = 12, padT = 12, padB = 26;
   var floor = opts.min || 0, round = opts.round || 100, dots = opts.dots !== false;
   var tips = opts.tips || labels;
   var max = floor + 1, i, j;
@@ -360,10 +360,10 @@ function renderOverview() {
       return n;
     })
   });
-  $('ovTrend').innerHTML = months.length ? lineChart(series, labels, { label: staff ? 'Pitches and leads by month' : 'Pitches by month' }) : '<div class="empty">No data</div>';
+  $('ovTrend').innerHTML = months.length ? lineChart(series, labels, { w: 1100, h: 250, label: staff ? 'Pitches and leads by month' : 'Pitches by month' }) : '<div class="empty">No data</div>';
   $('ovTrendNote').textContent = months.length + ' months';
 
-  $('ovFunnel').innerHTML =
+  $('ovFunnel').innerHTML = '<div class="fcols' + (staff ? ' two' : '') + '"><div>' +
     '<div class="subhead">Pitches <span class="note">every lead × contractor message</span></div>' +
     metricRows([
       { label: 'Pitched', value: t.outreach, color: 'var(--slate)' },
@@ -371,8 +371,8 @@ function renderOverview() {
       { label: 'Warm lead', value: t.warm, color: 'var(--violet)', note: pct1(t.warm, t.outreach) },
       { label: 'Discovery call', value: t.calls, color: 'var(--orange)', note: pct1(t.calls, t.outreach) },
       { label: 'Closed', value: t.closed, color: 'var(--green)', note: pct1(t.closed, t.outreach) }
-    ], { max: t.outreach }) +
-    (staff ? '<div class="subhead" style="margin-top:14px">Leads <span class="note">each lead counted once, by its best result</span></div>' +
+    ], { max: t.outreach }) + '</div>' +
+    (staff ? '<div><div class="subhead">Leads <span class="note">each lead counted once, by its best result</span></div>' +
     metricRows([
       { label: 'Sourced', value: lt.n, color: 'var(--slate)' },
       { label: 'Pitched', value: lt.pitched, color: 'var(--slate)', note: pct1(lt.pitched, lt.n) },
@@ -380,8 +380,8 @@ function renderOverview() {
       { label: 'Warm lead', value: lt.warm, color: 'var(--violet)', note: pct1(lt.warm, lt.n) },
       { label: 'Discovery call', value: lt.calls, color: 'var(--orange)', note: pct1(lt.calls, lt.n) },
       { label: 'Closed', value: lt.closed, color: 'var(--green)', note: pct1(lt.closed, lt.n) }
-    ], { max: lt.n }) +
-    '<p class="note" style="margin-top:10px">Leads are grouped by the month they were sourced, pitches by the month they were sent, so a month filter can make the two columns look unrelated.</p>' : '');
+    ], { max: lt.n }) + '</div>' : '') + '</div>' +
+    (staff ? '<p class="note" style="margin-top:10px">Leads are grouped by the month they were sourced, pitches by the month they were sent, so a month filter can make the two columns look unrelated.</p>' : '');
 
   $('ovTeamCard').style.display = staff ? '' : 'none';
   if (staff) $('ovTeam').innerHTML = teamCards();

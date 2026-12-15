@@ -304,3 +304,6 @@ td.muted{color:var(--muted)}
    instead of the 960px floor meant for the wide lists. */
 table.kv{min-width:0}
 table.kv td:first-child{color:var(--ink-2)}
+/* Overview funnel: pitches and leads side by side on wide screens */
+.fcols{display:grid;gap:14px 36px}
+.fcols.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
