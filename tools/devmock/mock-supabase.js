@@ -79,7 +79,7 @@
             compensation: k % 2 ? '$8 per hour' : null, contact_name: null, email: null, deleted_at: null });
           cover[k % 5].forEach(function (c) {
             out.gr_pitches.push({ id: nextId++, contractor_code: c, pitched_on: dd, date_inferred: false, platform: plats[k % 5],
-              status: 'Sent', company: 'December Co ' + k, role_title: 'Role', email: null, contact_name: null,
+              status: k % 5 === 1 ? 'Pending' : 'Sent', company: 'December Co ' + k, role_title: 'Role', email: null, contact_name: null,
               link: 'https://example.test/dec/' + k, notes: null, follow_up_on: null, lead_id: id, handled_by: owner[c],
               updated_by: null, updated_at: null, deleted_at: null });
           });
@@ -216,9 +216,10 @@
       d.gr_pitches.forEach(function (p) {
         if (p.lead_id !== l.id || p.deleted_at != null) return;
         var e = st[p.contractor_code];
-        var rank = { 'Closed': 6, 'Scheduled DC': 5, 'Warm Lead': 4, 'Replied': 3 }[p.status] || 1;
-        if (!e) st[p.contractor_code] = { k: 'p', n: 1, d: p.pitched_on, h: p.handled_by || null, b: rank };
-        else { e.n++; if (p.pitched_on < e.d) e.d = p.pitched_on; e.h = e.h || p.handled_by || null; e.b = Math.max(e.b, rank); }
+        var rank = p.status === 'Pending' ? 0 : ({ 'Closed': 6, 'Scheduled DC': 5, 'Warm Lead': 4, 'Replied': 3 }[p.status] || 1);
+        var pd = p.status === 'Pending' ? 1 : 0;
+        if (!e) st[p.contractor_code] = { k: 'p', n: 1, pd: pd, d: p.pitched_on, h: p.handled_by || null, b: rank };
+        else { e.n++; e.pd += pd; if (p.pitched_on < e.d) e.d = p.pitched_on; e.h = e.h || p.handled_by || null; e.b = Math.max(e.b, rank); }
       });
       d.gr_lead_skips.forEach(function (s) {
         if (s.lead_id === l.id && !st[s.contractor_code]) st[s.contractor_code] = { k: 'x', id: s.id, d: s.skipped_at.slice(0, 10), h: s.skipped_by, why: s.reason };
@@ -263,7 +264,7 @@
     if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return { data: null, error: { code: '42501', message: 'not allowed' } };
     if (ROLE === 'leadgen') {
       var ls = JSON.parse(JSON.stringify(d.summary));
-      ls.facts = []; ls.daily = []; ls.weekly = []; ls.wfacts = []; ls.roles = []; ls.meta.rows = 0; ls.meta.contractors = {};
+      ls.facts = []; ls.daily = []; ls.weekly = []; ls.wfacts = []; ls.pending = []; ls.roles = []; ls.meta.rows = 0; ls.meta.contractors = {};
       return { data: ls, error: null };
     }
     return summarySales(d);
@@ -283,6 +284,7 @@
           var sum = JSON.parse(JSON.stringify(d.summary)), keep = function (x) { return MINE.indexOf(x.c) >= 0; };
           sum.facts = sum.facts.filter(keep); sum.daily = sum.daily.filter(keep); sum.weekly = sum.weekly.filter(keep);
           sum.wfacts = (sum.wfacts || []).filter(keep);
+          sum.pending = (sum.pending || []).filter(keep);
           var live = d.gr_pitches.filter(function (r) { return MINE.indexOf(r.contractor_code) >= 0 && r.deleted_at == null; }).length;
           sum.meta.contractors = {}; MINE.forEach(function (c) { sum.meta.contractors[c] = sum.facts.filter(function (f) { return f.c === c; }).reduce(function (a, f) { return a + f.n; }, 0); });
           sum.meta.rows = live || sum.facts.reduce(function (a, f) { return a + f.n; }, 0);

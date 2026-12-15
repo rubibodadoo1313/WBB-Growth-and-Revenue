@@ -161,7 +161,8 @@ async function dbLeads() {
     r.pc = []; r.xc = [];
     Object.keys(st).forEach(function (c) {
       var s = st[c];
-      if (s.k === 'p') { np += s.n; best = Math.max(best, s.b); r.pc.push(c); } else r.xc.push(c);
+      // Pending pitches are assigned, not sent: the lead is taken, not yet pitched.
+      if (s.k === 'p') { np += s.n - (s.pd || 0); best = Math.max(best, s.b); r.pc.push(c); } else r.xc.push(c);
     });
     r.np = np; r.nc = r.pc.length; r.bo = np ? LEAD_BEST[best] : null;
     return r;
@@ -195,16 +196,7 @@ async function dbSetLeadDeleted(id, deleted) {
   if (!rows.length) throw new Error('The database did not accept that change.');
 }
 
-// ---- lead queue
-
-// Leads with, per contractor, whether each has been pitched or marked not a
-// fit (see gr_lead_queue). since: 'YYYY-MM-DD' or null for every lead.
-async function dbLeadQueue(since) {
-  return fetchAll(function () {
-    return sb.rpc('gr_lead_queue', since ? { p_since: since } : {}).select('*')
-      .order('d', { ascending: false }).order('id', { ascending: false });
-  });
-}
+// ---- assigning leads
 
 // New pitches, returning their ids so the batch can be undone.
 async function dbInsertPitchesReturning(rows) {
@@ -229,22 +221,6 @@ async function dbSkipLeads(rows) {
 async function dbUnskipLeads(ids) {
   var rows = await ok(await sb.from('gr_lead_skips').delete().in('id', ids).select('id'));
   if (!rows.length) throw new Error('The database did not accept that change. You can only reopen leads for your own contractors.');
-}
-
-// Leads matching a search, newest first, for the pitch form.
-async function dbFindLeads(term) {
-  term = (term || '').replace(/["\\,()*%]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (term.length < 2) return [];
-  return ok(await sb.from('gr_leads').select('id,sourced_on,platform,company,role_title,link,contact_name,email')
-    .is('deleted_at', null)
-    .or(['company', 'role_title', 'link'].map(function (c) { return c + '.ilike."*' + term + '*"'; }).join(','))
-    .order('sourced_on', { ascending: false }).limit(8));
-}
-
-// The first live pitch of a lead under one contractor, if any.
-async function dbLeadPitchedFor(leadId, code) {
-  return ok(await sb.from('gr_pitches').select('id,pitched_on').eq('lead_id', leadId).eq('contractor_code', code)
-    .is('deleted_at', null).order('pitched_on').limit(1).maybeSingle());
 }
 
 // ---- social

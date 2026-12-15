@@ -49,7 +49,14 @@ for code in ("AB", "HFC", "KPK", "MAP"):
             continue
         wk = min((int(d[8:10]) - 1) // 7 + 1, 5)
         wf[(d[:7], wk, code, r.get("p") or "Unspecified", r.get("s") or "Unspecified")] += 1
-summary["wfacts"] = [{"m": k[0], "w": k[1], "c": k[2], "p": k[3], "s": k[4], "n": n} for k, n in sorted(wf.items())]
+# Pending is assigned, not sent: out of the counts, reported apart (as 0014 does).
+pend = Counter()
+for k, n in wf.items():
+    if k[4] == "Pending":
+        pend[(k[0], k[1], k[2])] += n
+summary["wfacts"] = [{"m": k[0], "w": k[1], "c": k[2], "p": k[3], "s": k[4], "n": n} for k, n in sorted(wf.items()) if k[4] != "Pending"]
+summary["pending"] = [{"m": k[0], "w": k[1], "c": k[2], "n": n} for k, n in sorted(pend.items())]
+summary["facts"] = [f for f in summary["facts"] if f.get("s") != "Pending"]
 with open(os.path.join(target, "data", "summary.json"), "w", encoding="utf-8") as fh:
     json.dump(summary, fh)
 shutil.copy(os.path.join(root, "tools", "devmock", "mock-supabase.js"), os.path.join(target, "mock-supabase.js"))

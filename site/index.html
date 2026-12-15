@@ -120,7 +120,7 @@
     <div class="card" style="margin-top:16px">
       <h2>Weekly breakdown <span class="n" id="wkMonthNote"></span></h2>
       <div class="tablewrap"><table id="wkTable"></table></div>
-      <p class="note" style="margin-top:10px">Each pitch counts in the week it was sent, at its status today, as in the old Weekly Overview sheet. Responded also counts pitches that went on to a warm lead, a call or a close. Targets are the old workbook’s monthly ones (400 pitches, 50 responded, 150 warm leads, 15 calls, 2 closes a contractor) and are placeholders.</p>
+      <p class="note" style="margin-top:10px">Each pitch counts in the week it was sent, at its status today, as in the old Weekly Overview sheet. Responded also counts pitches that went on to a warm lead, a call or a close. Pending means a lead assigned but not sent yet: it is listed but not counted as outreach. Targets are the old workbook’s monthly ones (400 pitches, 50 responded, 150 warm leads, 15 calls, 2 closes a contractor) and are placeholders.</p>
     </div>
     <div class="card" style="margin-top:16px">
       <h2>By platform <span class="n">OLJ · LinkedIn · External</span></h2>
@@ -174,6 +174,7 @@
     <div class="phead">
       <div><h1>Lead Gen</h1><p id="lgSub">Loading…</p></div>
     </div>
+    <div id="lgStats">
     <div class="grid g3x" id="lgKpis"></div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card">
@@ -200,6 +201,7 @@
         <div id="lgQuality"></div>
       </div>
     </div>
+    </div>
     <div class="card" style="margin-top:16px">
       <h2>Lead usage <span class="n">How many of the contractors have used each lead, pitched or passed on</span></h2>
       <div class="grid g3x" id="lgUse"></div>
@@ -211,11 +213,17 @@
         <button class="btn primary sm" id="btnLead">Add a lead</button>
         <select class="f" id="lgView">
           <option value="all">All leads</option>
+          <option value="open" id="lgViewOpen">Open for my contractors</option>
           <option value="unpitched">Not used yet</option>
           <option value="partly">Partly used</option>
           <option value="replied">Got a reply or better</option>
           <option value="closed">Closed</option>
         </select>
+      </div>
+      <div class="qbar" id="lgBar">
+        <b id="lgSel"></b>
+        <button class="btn primary sm" id="lgAssign" type="button">Assign…</button>
+        <button class="btn ghost sm" id="lgClear" type="button">Clear</button>
       </div>
       <div class="tablewrap"><table id="lgTable"></table></div>
       <div style="text-align:center;margin-top:14px"><button class="btn" id="lgMore">Show more</button></div>
@@ -293,43 +301,6 @@
     </div>
   </section>
 
-  <section class="panel" id="p-queue">
-    <div class="phead">
-      <div><h1>Lead queue</h1><p id="qSub">Rey’s leads, and for each contractor whether it has been pitched, passed on, or is still open.</p></div>
-    </div>
-    <div class="grid g3x" id="qKpis"></div>
-    <div class="card" style="margin-top:16px">
-      <h2>Leads <span class="n" id="qCount"></span></h2>
-      <div class="toolbar" style="margin-bottom:12px">
-        <input class="f" id="qQ" placeholder="Search company, role…" style="min-width:220px">
-        <select class="f" id="qView" title="Which leads">
-          <option value="open">Open for my contractors</option>
-          <option value="partly">Partly used</option>
-          <option value="used">Fully used</option>
-          <option value="all">All leads</option>
-        </select>
-        <select class="f" id="qSince" title="Sourced">
-          <option value="30">Sourced in the last 30 days</option>
-          <option value="90">Last 90 days</option>
-          <option value="all">Any time</option>
-        </select>
-        <select class="f" id="qPlat" title="Platform"></select>
-      </div>
-      <div class="qbar" id="qBar">
-        <b id="qSel"></b>
-        <span class="qcodes" id="qCodes"></span>
-        <label class="qdate">Date <input class="f" type="date" id="qDate"></label>
-        <button class="btn primary sm" id="qPitch" type="button">Log as pitched</button>
-        <input class="f" id="qWhy" placeholder="Reason (optional)" maxlength="300">
-        <button class="btn sm" id="qSkip" type="button">Not a fit</button>
-        <button class="btn ghost sm" id="qClear" type="button">Clear</button>
-      </div>
-      <div class="tablewrap"><table id="qTable"></table></div>
-      <div style="text-align:center;margin-top:14px"><button class="btn" id="qMore">Show more</button></div>
-      <p class="note" style="margin-top:12px">Tick leads, tick the contractors, then <b>Log as pitched</b>: each lead goes into the Pitch Log once per contractor, as Sent, with the company, role and link copied from the lead. A contractor that already has the lead (pitched or not a fit) is left out. <b>Not a fit</b> closes a lead for a contractor without pitching it; click the mark to reopen it. A lead is fully used once every contractor has pitched it or passed on it. Use <b>Pitch…</b> on a row to log one with a different status or notes, or to pitch it again.</p>
-    </div>
-  </section>
-
   <section class="panel" id="p-log">
     <div class="phead">
       <div><h1>Pitch log</h1><p>One row per lead pitched under one contractor. Everything on the sales pages is a query over this table.</p></div>
@@ -398,15 +369,29 @@
 </div>
 </div>
 
+<div class="modal" id="assignModal">
+  <div class="mbody">
+    <div class="mhead"><b id="asTitle">Assign lead</b><button class="btn ghost sm" id="asX" type="button" aria-label="Close">✕</button></div>
+    <div style="padding:18px">
+      <p id="asWhat" style="margin-bottom:14px"></p>
+      <div class="fld"><span>Contractors</span><div class="ascodes" id="asCodes"></div></div>
+      <p class="note" style="margin-top:12px">Assigning puts the lead in the Pitch Log as <b>Pending</b>, under the contractors you tick, with the company, role and link filled in. Change it to Sent in the Pitch Log once it goes out; the date moves to that day. Pending pitches do not count as outreach.</p>
+      <label class="fld" style="margin-top:14px"><span>Not a fit? Reason (optional)</span><input class="f" id="asWhy" maxlength="300" placeholder="e.g. needs a US accountant"></label>
+    </div>
+    <div class="mfoot">
+      <span class="note" id="asMsg" role="alert"></span><span style="flex:1"></span>
+      <button class="btn" id="asCancel" type="button">Cancel</button>
+      <button class="btn" id="asSkip" type="button">Not a fit</button>
+      <button class="btn primary" id="asSave" type="button">Assign as Pending</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="pitchModal">
   <div class="mbody wide">
     <div class="mhead"><b id="pmTitle">Add a pitch</b><button class="btn ghost sm" id="pmX" type="button" aria-label="Close">✕</button></div>
     <form id="pmForm" style="padding:18px" novalidate autocomplete="off">
       <div class="fgrid pmgrid">
-        <div class="fld wide" id="pmLeadF"><span>From Rey’s leads</span>
-          <div class="leadpick"><input class="f" id="pmLead" placeholder="Search a company, role or link to fill the form…" autocomplete="off">
-            <div class="leadlist" id="pmLeadList" role="listbox"></div></div>
-          <span class="note" id="pmLeadOn"></span></div>
         <label class="fld" id="pmCf"><span>Contractor *</span><select class="f" id="pmC"></select></label>
         <label class="fld"><span>Handler</span><select class="f" id="pmH"></select></label>
         <label class="fld" id="pmDf"><span>Date *</span><input class="f" type="date" id="pmD"></label>
