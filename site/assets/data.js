@@ -148,9 +148,23 @@ async function dbInsertPitches(rows) {
 
 // ---- leads
 
+// Every lead, with which contractors pitched it (pc) or passed on it (xc), how
+// many pitches it got (np) and its best result (bo). Built from the queue's
+// per-contractor state, so Lead Gen and the Lead queue always agree.
+var LEAD_BEST = { 6: 'Closed', 5: 'Scheduled DC', 4: 'Warm Lead', 3: 'Replied', 1: 'Pitched' };
 async function dbLeads() {
-  return fetchAll(function () {
-    return sb.rpc('gr_lead_rows').select('*').order('d').order('id');
+  var rows = await fetchAll(function () {
+    return sb.rpc('gr_lead_queue').select('*').order('d').order('id');
+  });
+  return rows.map(function (r) {
+    var st = r.st || {}, np = 0, best = 0;
+    r.pc = []; r.xc = [];
+    Object.keys(st).forEach(function (c) {
+      var s = st[c];
+      if (s.k === 'p') { np += s.n; best = Math.max(best, s.b); r.pc.push(c); } else r.xc.push(c);
+    });
+    r.np = np; r.nc = r.pc.length; r.bo = np ? LEAD_BEST[best] : null;
+    return r;
   });
 }
 

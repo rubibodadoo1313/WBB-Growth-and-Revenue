@@ -577,7 +577,18 @@ function renderLeadGen() {
 function loadLeads(then) {
   if (S.leads) { then(); return; }
   dbLeads()
-    .then(function (rows) { S.leads = rows; })
+    .then(function (rows) {
+      // contractors in the usual order (AB, HFC, KPK, MAP), any others after
+      var order = function (a, b) {
+        var i = SALES_CODES.indexOf(a), j = SALES_CODES.indexOf(b);
+        return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || (a < b ? -1 : 1);
+      };
+      rows.forEach(function (l) {
+        l.pc.sort(order); l.xc.sort(order);
+        l.nu = SALES_CODES.filter(function (c) { return l.st[c]; }).length;   // pitched or passed on
+      });
+      S.leads = rows;
+    })
     .catch(function (e) { S.leads = []; if (window.console) console.error(e); })
     .then(then);
 }
@@ -602,7 +613,7 @@ function renderLeadTable() {
   leadUsage();
   var shown = rows.slice(0, S.leadLimit);
   var html = '<thead><tr><th>Sourced</th><th>Company</th><th>Role</th><th>Platform</th><th>Compensation</th>' +
-    '<th class="num">Used for</th><th>Best result</th>' + (can('editLeads') ? '<th></th>' : '') + '</tr></thead><tbody>';
+    '<th>Pitched under</th><th>Best result</th>' + (can('editLeads') ? '<th></th>' : '') + '</tr></thead><tbody>';
   S.shownLeads = shown;
   shown.forEach(function (l) {
     html += '<tr><td class="tight">' + esc(l.d) + (l.inf ? '<span class="sub">inferred</span>' : '') + '</td>' +
@@ -611,9 +622,10 @@ function renderLeadTable() {
         : '<span class="trunc">' + esc(l.r || '—') + '</span>') + '</td>' +
       '<td class="tight">' + esc(l.p || '—') + '</td>' +
       '<td class="tight">' + (l.cp ? esc(l.cp.slice(0, 28)) : '<span class="note">—</span>') + '</td>' +
-      '<td class="num" title="' + (l.np ? n0(l.np) + (l.np === 1 ? ' pitch' : ' pitches') : 'never pitched') + '">' +
-        (l.nu ? '<span class="' + (l.nu >= SALES_CODES.length ? 'ok' : 'warn') + '">' + l.nu + ' of ' + SALES_CODES.length + '</span>'
-          : '<span class="bad">not yet</span>') + '</td>' +
+      '<td class="tight" title="' + esc((l.np ? n0(l.np) + (l.np === 1 ? ' pitch' : ' pitches') : 'never pitched') +
+        ' · used for ' + l.nu + ' of ' + SALES_CODES.length + ' contractors') + '">' +
+        (l.pc.length ? '<b>' + esc(l.pc.join(', ')) + '</b>' : (l.xc.length ? '' : '<span class="bad">not yet</span>')) +
+        (l.xc.length ? '<span class="sub">not a fit: ' + esc(l.xc.join(', ')) + '</span>' : '') + '</td>' +
       '<td class="tight">' + (l.bo ? '<span class="chip" style="color:' + (SCOLOR[l.bo] || 'var(--muted)') + '"><i></i>' + esc(l.bo) + '</span>' : '<span class="note">—</span>') + '</td>' +
       (can('editLeads') ? '<td class="tight"><button class="btn sm" data-le="' + shown.indexOf(l) + '">Edit</button> <button class="btn sm danger" data-ld="' + shown.indexOf(l) + '">Delete</button></td>' : '') + '</tr>';
   });
