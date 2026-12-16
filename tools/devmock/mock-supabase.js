@@ -129,6 +129,10 @@
     var q = this;
     return load().then(function (d) {
       if (q.rpcName === 'gr_dashboard_summary') return summaryFor(d);
+      if (q.rpcName === 'gr_lead_page' || q.rpcName === 'gr_lead_usage') {
+        if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return { data: null, error: { code: '42501', message: 'not allowed' } };
+        return { data: q.rpcName === 'gr_lead_page' ? leadPage(d, q.rpcArgs) : [leadUsage(d, q.rpcArgs)], error: null };
+      }
       if (q.rpcName && q.rpcName !== 'gr_lead_rows' && q.rpcName !== 'gr_lead_queue') return teamRpc(d, q.rpcName, q.rpcArgs);
       var rows = q.rpcName === 'gr_lead_rows' ? leadRows(d) : q.rpcName === 'gr_lead_queue' ? leadQueue(d, q.rpcArgs) : (d[q.table] || []), hit;
       if (q.op === 'insert') {
@@ -205,6 +209,42 @@
         cp: l.compensation, n: l.contact_name, e: l.email, np: ps.length, nc: Object.keys(cs).length, bo: ps.length ? name[best] : null,
         nu: ['AB', 'HFC', 'KPK', 'MAP'].filter(function (c) { return used[c]; }).length };
     });
+  }
+
+  // gr_lead_page and gr_lead_usage (migration 0016), worked out from leadQueue.
+  var TRACKED = ['AB', 'HFC', 'KPK', 'MAP'];
+  function leadMatches(l, a) {
+    var q = (a.p_q || '').trim().toLowerCase();
+    if (a.p_ids && a.p_ids.indexOf(l.id) < 0) return false;
+    if (a.p_month && l.d.slice(0, 7) !== a.p_month) return false;
+    if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '')).toLowerCase().indexOf(q) < 0) return false;
+    var codes = Object.keys(l.st), nu = TRACKED.filter(function (c) { return l.st[c]; }).length;
+    var best = Math.max.apply(null, [0].concat(codes.map(function (c) { var x = l.st[c]; return x.k === 'p' && x.pd < x.n ? x.b : 0; })));
+    switch (a.p_view || 'all') {
+      case 'open': return (a.p_codes || TRACKED).some(function (c) { return !l.st[c]; });
+      case 'unpitched': return nu === 0;
+      case 'partly': return nu > 0 && nu < TRACKED.length;
+      case 'replied': return best >= 3;
+      case 'closed': return best === 6;
+      default: return true;
+    }
+  }
+  function leadPage(d, a) {
+    var all = leadQueue(d, {}).filter(function (l) { return leadMatches(l, a); });
+    all.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : x.id - y.id; });
+    if ((a.p_view || 'all') !== 'open') all.reverse();
+    var off = a.p_offset || 0, lim = a.p_limit || 150;
+    return all.slice(off, off + lim).map(function (l) { return Object.assign({ total: all.length }, l); });
+  }
+  function leadUsage(d, a) {
+    var u = { leads: 0, waiting: 0, partly: 0, fully: 0, oldest: null, contractors: TRACKED.length };
+    leadQueue(d, {}).forEach(function (l) {
+      if (a.p_month && l.d.slice(0, 7) !== a.p_month) return;
+      var nu = TRACKED.filter(function (c) { return l.st[c]; }).length;
+      u.leads++;
+      if (!nu) { u.waiting++; if (!u.oldest || l.d < u.oldest) u.oldest = l.d; } else if (nu >= TRACKED.length) u.fully++; else u.partly++;
+    });
+    return u;
   }
 
   // What gr_lead_queue() returns: every lead with its per-contractor state.

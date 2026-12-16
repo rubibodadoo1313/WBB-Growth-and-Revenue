@@ -66,7 +66,7 @@ var STRAY_LIMIT = 20;
 
 var S = {
   sum: null, quality: null, logs: {}, local: [], smm: [], leads: null,
-  c: 'ALL', m: 'ALL', page: 'overview', logLimit: 200, leadLimit: 100
+  c: 'ALL', m: 'ALL', page: 'overview', logLimit: 200
 };
 
 // The contractors this person may see: all four for admin and MGP, only their
@@ -584,50 +584,106 @@ function renderLeadGen() {
   renderLeadTable();
 }
 
-function loadLeads(then) {
-  if (S.leads) { then(); return; }
-  dbLeads()
-    .then(function (rows) {
-      // contractors in the usual order (AB, HFC, KPK, MAP), any others after
-      var order = function (a, b) {
-        var i = SALES_CODES.indexOf(a), j = SALES_CODES.indexOf(b);
-        return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || (a < b ? -1 : 1);
-      };
-      rows.forEach(function (l) {
-        l.pc.sort(order); l.xc.sort(order);
-        l.nu = SALES_CODES.filter(function (c) { return l.st[c]; }).length;   // pitched or passed on
-      });
-      S.leads = rows;
-    })
-    .catch(function (e) { S.leads = []; if (window.console) console.error(e); })
-    .then(then);
+// ---- the lead list, 150 at a time
+// The database filters and pages the leads (migration 0016), so the site never
+// holds all of them. S.lq is what is loaded for the current filters:
+//   { key, rows, total, loaded, loading, error }
+
+var LEAD_PAGE = 150;
+
+function leadFilters() {
+  var view = $('lgView').value || 'all';
+  return {
+    view: view, q: ($('lgQ').value || '').trim(), month: S.m === 'ALL' ? null : S.m,
+    codes: view === 'open' ? visibleCodes() : null
+  };
+}
+function leadKey() { return JSON.stringify(leadFilters()); }
+
+// contractors in the usual order (AB, HFC, KPK, MAP), any others after
+function prepLead(l) {
+  var order = function (a, b) {
+    var i = SALES_CODES.indexOf(a), j = SALES_CODES.indexOf(b);
+    return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || (a < b ? -1 : 1);
+  };
+  l.pc.sort(order); l.xc.sort(order);
+  return l;
+}
+
+// First page for new filters (more = false), or the next 150.
+function loadLeadPage(more) {
+  var key = leadKey(), f = leadFilters();
+  if (!more || !S.lq || S.lq.key !== key) { S.lq = { key: key, rows: [], total: 0, loaded: false }; S.leadSel = {}; }
+  var lq = S.lq, seq = S.lqSeq = (S.lqSeq || 0) + 1;
+  lq.loading = true; lq.error = null;
+  if (lq.loaded) drawLeadTable();
+  f.offset = lq.rows.length; f.limit = LEAD_PAGE;
+  dbLeadPage(f).then(function (res) {
+    if (seq !== S.lqSeq || S.lq !== lq) return;           // filters changed meanwhile
+    lq.rows = lq.rows.concat(res.rows.map(prepLead));
+    lq.total = Math.max(res.total, lq.rows.length);
+    lq.loaded = true; lq.loading = false;
+  }).catch(function (e) {
+    if (seq !== S.lqSeq || S.lq !== lq) return;
+    lq.loaded = true; lq.loading = false; lq.error = e.message || String(e);
+  }).then(function () { if (S.page === 'leadgen' && S.lq === lq) drawLeadTable(); });
+}
+
+// Fetch given leads again after a change and put each back where it was;
+// one that is gone (deleted) leaves the list.
+async function refreshLeads(ids) {
+  S.lqUse = null;
+  if (S.page === 'leadgen') leadUsage();
+  if (!S.lq || !ids.length) return;
+  var lq = S.lq, res;
+  try { res = await dbLeadPage({ view: 'all', ids: ids, limit: ids.length }); } catch (e) { return; }
+  var fresh = {};
+  res.rows.forEach(function (l) { fresh[l.id] = prepLead(l); });
+  lq.rows = lq.rows.filter(function (l) {
+    if (ids.indexOf(l.id) >= 0 && !fresh[l.id]) { lq.total--; delete (S.leadSel || {})[l.id]; return false; }
+    return true;
+  }).map(function (l) { return fresh[l.id] || l; });
+  if (S.page === 'leadgen' && S.lq === lq) drawLeadTable();
+}
+
+// A lead added (or brought back): show it at the top, or at its old place,
+// if it matches the filters in use.
+async function insertLead(id, at) {
+  S.lqUse = null;
+  if (S.page === 'leadgen') leadUsage();
+  if (!S.lq) return;
+  var lq = S.lq, f = leadFilters(), res;
+  f.ids = [id]; f.limit = 1;
+  try { res = await dbLeadPage(f); } catch (e) { return; }
+  if (!res.rows.length || lq.rows.some(function (l) { return l.id === id; })) return;
+  lq.rows.splice(Math.min(at || 0, lq.rows.length), 0, prepLead(res.rows[0]));
+  lq.total++;
+  if (S.page === 'leadgen' && S.lq === lq) drawLeadTable();
 }
 
 function renderLeadTable() {
-  if (!S.leads) {
+  leadUsage();
+  if (!S.lq || S.lq.key !== leadKey()) {
     $('lgTable').innerHTML = '<tbody><tr><td class="loadnote">Loading leads…</td></tr></tbody>';
-    loadLeads(function () { if (S.page === 'leadgen') renderLeadTable(); });
+    $('lgCount').textContent = '';
+    $('lgMore').style.display = 'none';
+    loadLeadPage(false);
     return;
   }
+  drawLeadTable();
+}
+
+function drawLeadTable() {
+  var lq = S.lq;
+  if (!lq.loaded) return;
   if (!S.leadSel) S.leadSel = {};
-  var view = $('lgView').value, q = ($('lgQ').value || '').toLowerCase().trim(), mine = visibleCodes();
+  var view = $('lgView').value, mine = visibleCodes();
   var assign = canAssign(), edit = can('editLeads');
-  var rows = S.leads.filter(function (l) {
-    if (S.m !== 'ALL' && l.d.slice(0, 7) !== S.m) return false;
-    if (view === 'open' && !leadOpenFor(l, mine).length) return false;
-    if (view === 'unpitched' && l.nu) return false;
-    if (view === 'partly' && (!l.nu || l.nu >= SALES_CODES.length)) return false;
-    if (view === 'replied' && ['Replied', 'Warm Lead', 'Scheduled DC', 'Closed'].indexOf(l.bo) < 0) return false;
-    if (view === 'closed' && l.bo !== 'Closed') return false;
-    if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '')).toLowerCase().indexOf(q) < 0) return false;
-    return true;
-  });
-  // Open leads oldest first, so the ones waiting longest come up first; the rest newest first.
-  if (view !== 'open') rows.reverse();
-  $('lgCount').textContent = n0(rows.length) + ' leads';
-  leadUsage();
-  var shown = rows.slice(0, S.leadLimit);
+  // The database's order: open leads oldest first (waiting longest), the rest newest first.
+  var shown = lq.rows;
   S.shownLeads = shown;
+  $('lgCount').textContent = n0(lq.total) + (lq.total === 1 ? ' lead' : ' leads') +
+    (shown.length < lq.total ? ' · showing ' + n0(shown.length) : '');
   var allTicked = shown.length && shown.every(function (l) { return S.leadSel[l.id]; });
   var html = '<thead><tr>' + (assign ? '<th class="tight"><input type="checkbox" id="lgAll" aria-label="Tick all shown"' + (allTicked ? ' checked' : '') + '></th>' : '') +
     '<th>Sourced</th><th>Company</th><th>Role</th><th>Platform</th><th>Compensation</th>' +
@@ -650,7 +706,8 @@ function renderLeadTable() {
         '</td>' : '') + '</tr>';
   });
   $('lgTable').innerHTML = shown.length ? html + '</tbody>'
-    : '<tbody><tr><td class="empty">' + (view === 'open' ? 'Nothing open for your contractors here. Every lead has been assigned or passed on.' : 'No leads match') + '</td></tr></tbody>';
+    : '<tbody><tr><td class="empty">' + (lq.error ? 'Could not load the leads: ' + esc(lq.error)
+      : view === 'open' ? 'Nothing open for your contractors here. Every lead has been assigned or passed on.' : 'No leads match') + '</td></tr></tbody>';
   var t = $('lgTable');
   t.querySelectorAll('button[data-le]').forEach(function (b) { b.onclick = function () { openLead(S.shownLeads[+this.dataset.le]); }; });
   t.querySelectorAll('button[data-ld]').forEach(function (b) { b.onclick = function () { deleteLead(S.shownLeads[+this.dataset.ld]); }; });
@@ -667,27 +724,33 @@ function renderLeadTable() {
   if ($('lgAll')) $('lgAll').onchange = function () {
     var on = this.checked;
     S.shownLeads.forEach(function (l) { if (on) S.leadSel[l.id] = 1; else delete S.leadSel[l.id]; });
-    renderLeadTable();
+    drawLeadTable();
   };
   leadBar();
-  $('lgMore').style.display = rows.length > S.leadLimit ? '' : 'none';
-  $('lgMore').textContent = 'Show more (' + n0(rows.length - S.leadLimit) + ' hidden)';
+  var left = lq.total - shown.length;
+  $('lgMore').style.display = left > 0 ? '' : 'none';
+  $('lgMore').disabled = !!lq.loading;
+  $('lgMore').textContent = lq.loading ? 'Loading…' : left > LEAD_PAGE ? 'Load ' + LEAD_PAGE + ' more' : 'Load the last ' + n0(left);
 }
 
 // How far each lead in the month picked has been used: pitched or passed on
 // for none, some or all of the contractors. The goal is that every lead is used.
+// Counted by the database (gr_lead_usage), for the month picked.
 function leadUsage() {
-  var total = SALES_CODES.length, waiting = [], partly = 0, full = 0, n = 0;
-  (S.leads || []).forEach(function (l) {
-    if (S.m !== 'ALL' && l.d.slice(0, 7) !== S.m) return;
-    n++;
-    if (!l.nu) waiting.push(l); else if (l.nu >= total) full++; else partly++;
-  });
-  var oldest = waiting.reduce(function (a, l) { return !a || l.d < a.d ? l : a; }, null);
+  var key = S.m;
+  if (!S.lqUse || S.lqUse.key !== key) {
+    var mine = S.lqUse = { key: key, data: null };
+    dbLeadUsage(key === 'ALL' ? null : key).then(function (u) {
+      mine.data = u;
+      if (S.lqUse === mine && S.page === 'leadgen') leadUsage();
+    }).catch(function (e) { if (window.console) console.error(e); });
+  }
+  var u = S.lqUse.data;
+  if (!u) { if (!$('lgUse').innerHTML) $('lgUse').innerHTML = '<div class="loadnote">Counting…</div>'; return; }
   $('lgUse').innerHTML =
-    kpi('Not used yet', n0(waiting.length), oldest ? 'oldest sourced ' + oldest.d + ', ' + daysAgo(oldest.d) + ' days ago' : 'none waiting', 'var(--red)') +
-    kpi('Partly used', n0(partly), pct1(partly, n) + ' of leads · some contractors still open', 'var(--amber)') +
-    kpi('Fully used', n0(full), pct1(full, n) + ' of leads · all ' + total + ' contractors pitched or passed', 'var(--green)');
+    kpi('Not used yet', n0(u.waiting), u.oldest ? 'oldest sourced ' + u.oldest + ', ' + daysAgo(u.oldest) + ' days ago' : 'none waiting', 'var(--red)') +
+    kpi('Partly used', n0(u.partly), pct1(u.partly, u.leads) + ' of leads · some contractors still open', 'var(--amber)') +
+    kpi('Fully used', n0(u.fully), pct1(u.fully, u.leads) + ' of leads · all ' + u.contractors + ' contractors pitched or passed', 'var(--green)');
 }
 
 // ---------------------------------------------------------------- assigning leads
@@ -726,7 +789,7 @@ function canReopen(c) { return can('seeAll') || (S.role === 'sales' && visibleCo
 
 function leadById(id) {
   id = +id;
-  return (S.leads || []).filter(function (l) { return l.id === id; })[0] || null;
+  return ((S.lq && S.lq.rows) || []).filter(function (l) { return l.id === id; })[0] || null;
 }
 
 // The bar above the table while leads are ticked.
@@ -790,10 +853,11 @@ async function saveAssign() {
   catch (e) { $('asSave').disabled = $('asSkip').disabled = false; $('asMsg').textContent = 'Could not assign: ' + (e.message || e); return; }
   closeAssign();
   S.leadSel = {};
-  afterLeadChange();
+  var leadIds = uniqIds(w.pairs);
+  afterLeadChange(false, leadIds);
   toast('Assigned. ' + rows.length + (rows.length === 1 ? ' Pending pitch is' : ' Pending pitches are') + ' now in the Pitch Log.' + leftOutNote(w.left), 'Undo', async function () {
     try { await dbUndoPitches(ids); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
-    afterLeadChange();
+    afterLeadChange(false, leadIds);
     toast('Undone.');
   });
 }
@@ -808,10 +872,11 @@ async function saveSkip() {
   catch (e) { $('asSave').disabled = $('asSkip').disabled = false; $('asMsg').textContent = 'Could not mark it: ' + (e.message || e); return; }
   closeAssign();
   S.leadSel = {};
-  afterLeadChange(true);
+  var leadIds = uniqIds(w.pairs);
+  afterLeadChange(true, leadIds);
   toast('Marked ' + ids.length + ' as not a fit.' + leftOutNote(w.left), 'Undo', async function () {
     try { await dbUnskipLeads(ids); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
-    afterLeadChange(true);
+    afterLeadChange(true, leadIds);
   });
 }
 
@@ -821,16 +886,21 @@ async function reopenLead(l, code) {
   if (!window.confirm('Reopen this lead for ' + code + '?\n\n' + (l.co || 'No company') + ' · ' + (l.r || 'no role') +
     '\n\nIt was marked not a fit' + (s.why ? ' (' + s.why + ')' : '') + '. It will show as open again.')) return;
   try { await dbUnskipLeads([s.id]); } catch (e) { toast('Could not reopen it: ' + (e.message || e)); return; }
-  afterLeadChange(true);
+  afterLeadChange(true, [l.id]);
   toast('Reopened for ' + code + '.');
 }
 
-// Leads changed: reload them; if pitches changed, the figures and lists too.
-function afterLeadChange(marksOnly) {
-  S.leads = null;
-  if (marksOnly) { if (S.page === 'leadgen') renderLeadTable(); return; }
+// Leads changed: fetch just those again; if pitches changed, the figures and lists too.
+function afterLeadChange(marksOnly, ids) {
+  refreshLeads(ids || []);
+  if (marksOnly) return;
   invalidatePitches();
   refreshSummary();
+}
+function uniqIds(pairs) {
+  var seen = {};
+  pairs.forEach(function (pr) { seen[pr[0].id] = 1; });
+  return Object.keys(seen).map(Number);
 }
 
 // ---------------------------------------------------------------- social
@@ -1828,7 +1898,7 @@ async function loadAll() {
   applyContractors(res[6], res[0]);
   Object.keys(res[1]).forEach(function (k) { TARGETS[k] = res[1][k]; });
   S.sum = res[2]; S.quality = res[3] || emptyQuality(); S.smmBase = res[4]; S.evals = res[5];
-  invalidatePitches(); S.leads = null; S.c = 'ALL'; S.m = 'ALL'; S.page = homePage();
+  invalidatePitches(); S.lq = null; S.lqUse = null; S.c = 'ALL'; S.m = 'ALL'; S.page = homePage();
   mergeSocial();
 }
 
@@ -2275,7 +2345,7 @@ async function savePitch(another) {
   }
   $('pmSave').disabled = $('pmAnother').disabled = false;
   S.live = null;
-  S.leads = null;                                 // a pitch can use up a lead
+  S.lq = null; S.lqUse = null;                    // a pitch can use up a lead
   if (row && S.logPage) {
     // an edit: fetch just that row again and put it back where it was
     var fresh = await dbPitchById(row.id).catch(function () { return null; });
@@ -2341,7 +2411,7 @@ function renderDeleted() {
         var item = S.deletedItems[+this.dataset.restore];
         try { await dbRestore(item); }
         catch (e) { $('mgMsg').textContent = 'Could not restore it: ' + (e.message || e); return; }
-        invalidatePitches(); S.leads = null;
+        invalidatePitches(); S.lq = null; S.lqUse = null;
         if (item.kind === 'social') { S.smmBase = await dbSocial(); mergeSocial(); }
         $('mgMsg').textContent = 'Restored. It is back in every figure.';
         await refreshSummary();
@@ -2427,12 +2497,13 @@ async function saveLead() {
   if (!f.co && !f.r && !f.l) { $('lmMsg').textContent = 'Give at least a company, a role or a job link.'; return; }
   if (!f.l) { $('lmMsg').textContent = 'Saving without a job link: this lead cannot be matched to the pitches made from it.'; }
   $('lmSave').disabled = true;
-  try { await dbSaveLead(S.editLead ? S.editLead.id : null, f); }
+  var id, editing = S.editLead;
+  try { id = await dbSaveLead(editing ? editing.id : null, f); }
   catch (e) { $('lmSave').disabled = false; $('lmMsg').textContent = 'Could not save: ' + (e.message || e); return; }
   $('lmSave').disabled = false;
   $('leadModal').classList.remove('on');
-  toast(S.editLead ? 'Lead updated.' : 'Lead added.');
-  S.leads = null;
+  toast(editing ? 'Lead updated.' : 'Lead added.');
+  if (editing) refreshLeads([editing.id]); else insertLead(id, 0);
   await refreshSummary();
 }
 
@@ -2441,11 +2512,12 @@ async function deleteLead(lead) {
   if (!window.confirm('Delete this lead?\n\n' + what + '\n\nIt disappears from the lead figures and this list. Pitches already made from it stay. MGP or Admin can restore it from Manage.')) return;
   try { await dbSetLeadDeleted(lead.id, true); }
   catch (e) { toast('Could not delete it: ' + (e.message || e)); return; }
-  S.leads = null;
+  var at = S.lq ? S.lq.rows.indexOf(lead) : 0;
+  refreshLeads([lead.id]);
   await refreshSummary();
   toast('Lead deleted.', 'Undo', async function () {
     try { await dbSetLeadDeleted(lead.id, false); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
-    S.leads = null;
+    insertLead(lead.id, at);
     await refreshSummary();
   });
 }
@@ -2806,7 +2878,7 @@ function boot() {
   $('logP').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logH').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logMore').onclick = function () { loadLogPage(true); };
-  $('lgView').onchange = function () { S.leadLimit = 100; renderLeadTable(); };
+  $('lgView').onchange = function () { renderLeadTable(); };
   $('lgAssign').onclick = function () {
     var list = Object.keys(S.leadSel || {}).map(leadById).filter(Boolean);
     if (list.length) openAssign(list);
@@ -2815,8 +2887,9 @@ function boot() {
   $('asX').onclick = $('asCancel').onclick = closeAssign;
   $('asSave').onclick = saveAssign;
   $('asSkip').onclick = saveSkip;
-  $('lgQ').oninput = function () { S.leadLimit = 100; renderLeadTable(); };
-  $('lgMore').onclick = function () { S.leadLimit += 100; renderLeadTable(); };
+  // search once typing pauses, not on every key
+  $('lgQ').oninput = function () { clearTimeout(S.lgTimer); S.lgTimer = setTimeout(renderLeadTable, 300); };
+  $('lgMore').onclick = function () { loadLeadPage(true); };
   setupPitchForm();
 
   start();

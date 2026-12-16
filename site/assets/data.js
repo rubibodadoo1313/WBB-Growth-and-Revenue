@@ -152,21 +152,33 @@ async function dbInsertPitches(rows) {
 // many pitches it got (np) and its best result (bo). Built from the queue's
 // per-contractor state, so Lead Gen and the Lead queue always agree.
 var LEAD_BEST = { 6: 'Closed', 5: 'Scheduled DC', 4: 'Warm Lead', 3: 'Replied', 1: 'Pitched' };
-async function dbLeads() {
-  var rows = await fetchAll(function () {
-    return sb.rpc('gr_lead_queue').select('*').order('d').order('id');
+// One page of leads for the list's filters, with how many match in all.
+// o: { view, q, month, codes, ids, offset, limit }. The database filters and
+// works out each lead's per-contractor state; see migration 0016.
+async function dbLeadPage(o) {
+  var rows = await ok(await sb.rpc('gr_lead_page', {
+    p_view: o.view || 'all', p_q: o.q || null, p_month: o.month || null, p_codes: o.codes || null,
+    p_ids: o.ids || null, p_offset: o.offset || 0, p_limit: o.limit || 150
+  }));
+  return { rows: rows.map(shapeLead), total: rows.length ? +rows[0].total : 0 };
+}
+
+function shapeLead(r) {
+  var st = r.st || {}, np = 0, best = 0;
+  r.pc = []; r.xc = [];
+  Object.keys(st).forEach(function (c) {
+    var s = st[c];
+    // Pending pitches are assigned, not sent: the lead is taken, not yet pitched.
+    if (s.k === 'p') { np += s.n - (s.pd || 0); best = Math.max(best, s.b); r.pc.push(c); } else r.xc.push(c);
   });
-  return rows.map(function (r) {
-    var st = r.st || {}, np = 0, best = 0;
-    r.pc = []; r.xc = [];
-    Object.keys(st).forEach(function (c) {
-      var s = st[c];
-      // Pending pitches are assigned, not sent: the lead is taken, not yet pitched.
-      if (s.k === 'p') { np += s.n - (s.pd || 0); best = Math.max(best, s.b); r.pc.push(c); } else r.xc.push(c);
-    });
-    r.np = np; r.nc = r.pc.length; r.bo = np ? LEAD_BEST[best] : null;
-    return r;
-  });
+  r.np = np; r.nc = r.pc.length; r.bo = np ? LEAD_BEST[best] : null;
+  return r;
+}
+
+// The Lead usage card: leads not used yet, partly and fully, for a month or all.
+async function dbLeadUsage(month) {
+  var rows = await ok(await sb.rpc('gr_lead_usage', { p_month: month || null }));
+  return rows[0] || { leads: 0, waiting: 0, partly: 0, fully: 0, oldest: null, contractors: 0 };
 }
 
 var LEAD_COLS = { d: 'sourced_on', p: 'platform', co: 'company', r: 'role_title', l: 'link',
@@ -189,6 +201,7 @@ async function dbSaveLead(id, fields) {
     throw res.error;
   }
   if (!res.data || !res.data.length) throw new Error('The database did not accept that change. You may not be allowed to edit leads.');
+  return res.data[0].id;
 }
 
 async function dbSetLeadDeleted(id, deleted) {
