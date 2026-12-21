@@ -692,10 +692,11 @@ function drawLeadTable() {
     var open = assign && leadOpenFor(l, mine).length;
     html += '<tr' + (S.leadSel[l.id] ? ' class="sel"' : '') + '>' +
       (assign ? '<td class="tight"><input type="checkbox" data-li="' + i + '"' + (S.leadSel[l.id] ? ' checked' : '') + ' aria-label="Tick lead"></td>' : '') +
-      '<td class="tight">' + esc(l.d) + '<span class="sub">' + (l.inf ? 'inferred' : daysAgo(l.d) + ' days ago') + '</span></td>' +
+      '<td class="tight">' + esc(l.d) + '<span class="sub">' + (l.inf ? 'inferred' : daysAgo(l.d) === 1 ? '1 day ago' : daysAgo(l.d) + ' days ago') + '</span></td>' +
       '<td>' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
       '<td>' + (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener"><span class="trunc">' + esc(l.r || 'link') + '</span></a>'
-        : '<span class="trunc">' + esc(l.r || '—') + '</span>') + '</td>' +
+        : '<span class="trunc">' + esc(l.r || '—') + '</span>') +
+        (l.nt ? '<span class="lnote" title="' + esc(l.nt) + '"><b>Note:</b> ' + esc(l.nt.length > 90 ? l.nt.slice(0, 88) + '…' : l.nt) + '</span>' : '') + '</td>' +
       '<td class="tight">' + esc(l.p || '—') + '</td>' +
       '<td class="tight">' + (l.cp ? esc(l.cp.slice(0, 28)) : '<span class="note">—</span>') + '</td>' +
       '<td class="tight pu">' + pitchedUnder(l) + '</td>' +
@@ -808,6 +809,9 @@ function openAssign(list) {
   $('asWhat').innerHTML = one
     ? '<b>' + esc(one.co || 'No company') + '</b> · ' + esc(one.r || 'no role') + '<span class="sub">' + esc(one.p || '—') + ' · sourced ' + esc(one.d) + '</span>'
     : list.length + ' leads. A contractor that already has a lead (assigned, pitched or not a fit) is left out for that lead.';
+  var noted = list.filter(function (l) { return l.nt; });
+  if (noted.length) $('asWhat').innerHTML += '<div class="asnote"><b>' + (one ? 'Note from lead generation' : noted.length === 1 ? '1 of these has a note' : noted.length + ' of these have a note') + '</b>' +
+    noted.map(function (l) { return '<p>' + (one ? '' : '<i>' + esc(l.co || 'No company') + ':</i> ') + esc(l.nt) + '</p>'; }).join('') + '</div>';
   $('asCodes').innerHTML = mine.map(function (c) {
     var s = one && one.st[c], taken = '';
     if (s && s.k === 'p') taken = (s.pd === s.n ? 'assigned' : 'pitched') + (s.h ? ' by ' + nameOf(s.h) : '') + ', ' + s.d;
@@ -2469,6 +2473,12 @@ async function saveDay() {
 
 var LEAD_PLATFORMS = ['OLJ', 'LinkedIn', 'Indeed', 'Glassdoor', 'External', 'BossJob', 'Referral', 'Other'];
 
+// How much room is left in the notes box, shown once it gets close.
+function notesLeft() {
+  var left = 1000 - $('lmNotes').value.length;
+  $('lmNotesLeft').textContent = left < 150 ? '· ' + left + ' characters left' : '';
+}
+
 function openLead(lead) {
   S.editLead = lead || null;
   $('lmTitle').textContent = lead ? 'Edit lead' : 'Add a lead';
@@ -2482,6 +2492,8 @@ function openLead(lead) {
   $('lmComp').value = lead ? lead.cp || '' : '';
   $('lmName').value = lead ? lead.n || '' : '';
   $('lmEmail').value = lead ? lead.e || '' : '';
+  $('lmNotes').value = lead ? lead.nt || '' : '';
+  notesLeft();
   $('lmMsg').textContent = lead && lead.np ? 'Pitched under ' + lead.nc + ' contractor(s). Changing the job link can unlink those pitches.' : '';
   $('leadModal').classList.add('on');
   $('lmCo').focus();
@@ -2491,7 +2503,7 @@ async function saveLead() {
   var f = {
     d: $('lmDate').value, p: $('lmPlat').value, co: $('lmCo').value.trim() || null, r: $('lmRole').value.trim() || null,
     l: $('lmLink').value.trim() || null, cp: $('lmComp').value.trim() || null, n: $('lmName').value.trim() || null,
-    e: $('lmEmail').value.trim() || null
+    e: $('lmEmail').value.trim() || null, nt: $('lmNotes').value.trim() || null
   };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.d)) { $('lmMsg').textContent = 'Pick the date you sourced it.'; return; }
   if (!f.co && !f.r && !f.l) { $('lmMsg').textContent = 'Give at least a company, a role or a job link.'; return; }
@@ -2888,6 +2900,7 @@ function boot() {
   $('asSave').onclick = saveAssign;
   $('asSkip').onclick = saveSkip;
   // search once typing pauses, not on every key
+  $('lmNotes').oninput = notesLeft;
   $('lgQ').oninput = function () { clearTimeout(S.lgTimer); S.lgTimer = setTimeout(renderLeadTable, 300); };
   $('lgMore').onclick = function () { loadLeadPage(true); };
   setupPitchForm();

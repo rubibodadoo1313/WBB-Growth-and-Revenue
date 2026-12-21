@@ -182,7 +182,7 @@ async function dbLeadUsage(month) {
 }
 
 var LEAD_COLS = { d: 'sourced_on', p: 'platform', co: 'company', r: 'role_title', l: 'link',
-  cp: 'compensation', n: 'contact_name', e: 'email' };
+  cp: 'compensation', n: 'contact_name', e: 'email', nt: 'notes' };
 
 // Add (no id) or change a lead. The database works out the link key, stamps who
 // did it, and refuses a job link that is already a lead.

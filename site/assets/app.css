@@ -307,3 +307,9 @@ table.kv td:first-child{color:var(--ink-2)}
 /* Overview funnel: pitches and leads side by side on wide screens */
 .fcols{display:grid;gap:14px 36px}
 .fcols.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+/* Notes on a lead: a line in the list, the full text in the Assign box */
+.lnote{display:block;margin-top:3px;font-size:11.5px;color:var(--amber-ink);max-width:340px;white-space:normal;line-height:1.35}
+.lnote b{font-weight:600}
+.asnote{margin-top:10px;padding:9px 12px;border-radius:9px;background:var(--amber-tint, var(--soft));border:1px solid var(--line);font-size:13px;line-height:1.45}
+.asnote b{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--amber-ink);margin-bottom:3px}
+.asnote p{margin:3px 0 0;white-space:pre-wrap}

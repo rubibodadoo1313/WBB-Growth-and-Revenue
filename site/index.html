@@ -210,7 +210,7 @@
     <div class="card" style="margin-top:16px">
       <h2>Leads <span class="n" id="lgCount"></span></h2>
       <div class="toolbar" style="margin-bottom:12px">
-        <input class="f" id="lgQ" placeholder="Search company, role, platform…" style="min-width:240px">
+        <input class="f" id="lgQ" placeholder="Search company, role, platform, notes…" style="min-width:240px">
         <button class="btn primary sm" id="btnLead">Add a lead</button>
         <select class="f" id="lgView">
           <option value="all">All leads</option>
@@ -467,6 +467,8 @@
         <label class="fld"><span>Compensation / budget</span><input class="f" id="lmComp" autocomplete="off"></label>
         <label class="fld"><span>Contact name</span><input class="f" id="lmName" autocomplete="off"></label>
         <label class="fld"><span>Contact email</span><input class="f" id="lmEmail" type="email" autocomplete="off"></label>
+        <label class="fld wide"><span>Notes for the team <small class="note" id="lmNotesLeft"></small></span><textarea id="lmNotes" rows="3" maxlength="1000"
+          placeholder="Anything special about this lead, e.g. client wants someone on US hours; only pitch contractors with Shopify experience"></textarea></label>
       </div>
       <p class="note" style="margin-top:12px">The job link is what ties a lead to the pitches made from it, and the same link cannot be added twice.</p>
     </div>

@@ -60,7 +60,8 @@
           var day = '2026-11-' + String(1 + (i % 24)).padStart(2, '0');
           out.gr_leads.push({ id: i + 1, sourced_on: day, date_inferred: false, platform: plats[i % 5], company: 'Example Co ' + i,
             role_title: 'Role ' + (i % 7), link: 'https://example.test/job/' + i, link_key: 'example.test/job/' + i,
-            compensation: i % 3 ? null : '$20 per hour', contact_name: null, email: null, deleted_at: null });
+            compensation: i % 3 ? null : '$20 per hour', contact_name: null, email: null, deleted_at: null,
+            notes: i % 9 === 0 ? 'Client wants someone on US hours; only pitch contractors with Shopify experience.' : null });
           codes.forEach(function (c, ci) {
             out.gr_pitches.push({ id: nextId++, contractor_code: c, pitched_on: day, date_inferred: false, platform: plats[i % 5],
               status: statuses[(i + ci) % 8], company: 'Example Co ' + i, role_title: 'Role ' + (i % 7), email: null, contact_name: null,
@@ -217,7 +218,7 @@
     var q = (a.p_q || '').trim().toLowerCase();
     if (a.p_ids && a.p_ids.indexOf(l.id) < 0) return false;
     if (a.p_month && l.d.slice(0, 7) !== a.p_month) return false;
-    if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '')).toLowerCase().indexOf(q) < 0) return false;
+    if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '') + ' ' + (l.nt || '')).toLowerCase().indexOf(q) < 0) return false;
     var codes = Object.keys(l.st), nu = TRACKED.filter(function (c) { return l.st[c]; }).length;
     var best = Math.max.apply(null, [0].concat(codes.map(function (c) { var x = l.st[c]; return x.k === 'p' && x.pd < x.n ? x.b : 0; })));
     switch (a.p_view || 'all') {
@@ -265,7 +266,7 @@
         if (s.lead_id === l.id && !st[s.contractor_code]) st[s.contractor_code] = { k: 'x', id: s.id, d: s.skipped_at.slice(0, 10), h: s.skipped_by, why: s.reason };
       });
       return { id: l.id, d: l.sourced_on, inf: l.date_inferred, p: l.platform, co: l.company, r: l.role_title, l: l.link,
-        cp: l.compensation, n: l.contact_name, e: l.email, st: st };
+        cp: l.compensation, n: l.contact_name, e: l.email, nt: l.notes || null, st: st };
     });
   }
 
