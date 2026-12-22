@@ -595,8 +595,16 @@ function leadFilters() {
   var view = $('lgView').value || 'all';
   return {
     view: view, q: ($('lgQ').value || '').trim(), month: S.m === 'ALL' ? null : S.m,
-    codes: view === 'open' ? visibleCodes() : null
+    codes: view === 'open' ? visibleCodes() : null, sort: leadSort(view)
   };
+}
+
+// Oldest or newest first, per list. "Open for my contractors" starts oldest
+// first (the leads that have waited longest), every other list newest first;
+// a pick in the Sort box is remembered in this browser, for that list.
+function leadSort(view) {
+  var picked = recall('gr-lead-sort', {}) || {};
+  return picked[view] === 'old' || picked[view] === 'new' ? picked[view] : (view === 'open' ? 'old' : 'new');
 }
 function leadKey() { return JSON.stringify(leadFilters()); }
 
@@ -663,6 +671,7 @@ async function insertLead(id, at) {
 
 function renderLeadTable() {
   leadUsage();
+  $('lgSort').value = leadSort($('lgView').value || 'all');
   if (!S.lq || S.lq.key !== leadKey()) {
     $('lgTable').innerHTML = '<tbody><tr><td class="loadnote">Loading leads…</td></tr></tbody>';
     $('lgCount').textContent = '';
@@ -689,7 +698,7 @@ function drawLeadTable() {
   if (!S.leadSel) S.leadSel = {};
   var view = $('lgView').value, mine = visibleCodes();
   var assign = canAssign(), edit = can('editLeads');
-  // The database's order: open leads oldest first (waiting longest), the rest newest first.
+  // The database's order, as the Sort box asks (see leadSort).
   var shown = lq.rows;
   S.shownLeads = shown;
   $('lgCount').textContent = n0(lq.total) + (lq.total === 1 ? ' lead' : ' leads') +
@@ -1695,7 +1704,7 @@ function pageAllowed(id) {
 
 function can(action) { return !!(ROLES[S.role] && ROLES[S.role][action]); }
 
-// Only the colour theme is remembered in the browser now; data is not.
+// Only display choices (theme, sidebar, lead sort) are remembered in the browser; data is not.
 function store(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ }
 }
@@ -2937,6 +2946,12 @@ function boot() {
   $('logH').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logMore').onclick = function () { loadLogPage(true); };
   $('lgView').onchange = function () { renderLeadTable(); };
+  $('lgSort').onchange = function () {
+    var picked = recall('gr-lead-sort', {}) || {};
+    picked[$('lgView').value || 'all'] = this.value;
+    store('gr-lead-sort', picked);
+    renderLeadTable();
+  };
   $('lgAssign').onclick = function () {
     var list = Object.keys(S.leadSel || {}).map(leadById).filter(Boolean);
     if (list.length) openAssign(list);

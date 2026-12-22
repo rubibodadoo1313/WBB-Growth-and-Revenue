@@ -233,7 +233,8 @@
   function leadPage(d, a) {
     var all = leadQueue(d, {}).filter(function (l) { return leadMatches(l, a); });
     all.sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : x.id - y.id; });
-    if ((a.p_view || 'all') !== 'open') all.reverse();
+    var up = a.p_sort === 'old' ? true : a.p_sort === 'new' ? false : (a.p_view || 'all') === 'open';
+    if (!up) all.reverse();
     var off = a.p_offset || 0, lim = a.p_limit || 150;
     return all.slice(off, off + lim).map(function (l) { return Object.assign({ total: all.length }, l); });
   }

@@ -153,12 +153,13 @@ async function dbInsertPitches(rows) {
 // per-contractor state, so Lead Gen and the Lead queue always agree.
 var LEAD_BEST = { 6: 'Closed', 5: 'Scheduled DC', 4: 'Warm Lead', 3: 'Replied', 1: 'Pitched' };
 // One page of leads for the list's filters, with how many match in all.
-// o: { view, q, month, codes, ids, offset, limit }. The database filters and
-// works out each lead's per-contractor state; see migration 0016.
+// o: { view, q, month, codes, ids, offset, limit, sort }. The database filters,
+// sorts ('old' / 'new') and works out each lead's per-contractor state; see
+// migrations 0016 and 0018.
 async function dbLeadPage(o) {
   var rows = await ok(await sb.rpc('gr_lead_page', {
     p_view: o.view || 'all', p_q: o.q || null, p_month: o.month || null, p_codes: o.codes || null,
-    p_ids: o.ids || null, p_offset: o.offset || 0, p_limit: o.limit || 150
+    p_ids: o.ids || null, p_offset: o.offset || 0, p_limit: o.limit || 150, p_sort: o.sort || null
   }));
   return { rows: rows.map(shapeLead), total: rows.length ? +rows[0].total : 0 };
 }
