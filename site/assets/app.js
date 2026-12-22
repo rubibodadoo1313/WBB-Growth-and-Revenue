@@ -1728,7 +1728,7 @@ function buildNav() {
     if (!group.items.some(function (it) { return pageAllowed(it[0]); })) return;
     html += '<div class="sec">' + group.sec + '</div>';
     group.items.filter(function (it) { return pageAllowed(it[0]); }).forEach(function (it) {
-      html += '<button data-p="' + it[0] + '"' + (S.page === it[0] ? ' class="on"' : '') + '>' +
+      html += '<button data-p="' + it[0] + '" title="' + it[1] + '"' + (S.page === it[0] ? ' class="on"' : '') + '>' +
         '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[it[2]] + '</svg><span>' + it[1] + '</span></button>';
     });
   });
@@ -1744,6 +1744,32 @@ function buildNav() {
 }
 
 function closeMenu() { $('side').classList.remove('open'); $('scrim').classList.remove('on'); }
+
+// The sidebar folds into an icon rail (labels under the icons, like Canva)
+// with the arrow on its edge, and opens again the same way. Each person's
+// choice is remembered in their own browser. Phones keep the slide-out menu.
+function setSideMini(mini, keep) {
+  document.querySelector('.shell').classList.toggle('mini', mini);
+  var t = $('sideTog');
+  t.setAttribute('aria-expanded', mini ? 'false' : 'true');
+  t.setAttribute('aria-label', mini ? 'Expand menu' : 'Collapse menu');
+  t.title = mini ? 'Expand menu' : 'Collapse menu';
+  closeAcct();
+  if (keep) store('gr-side-mini', mini);
+  // charts and wide tables settle into the new width once the slide ends
+  setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 260);
+}
+
+// In the rail the account links sit behind the round initial.
+function closeAcct() { $('side').classList.remove('acctopen'); }
+function toggleAcct() {
+  if (!document.querySelector('.shell').classList.contains('mini')) return;
+  var side = $('side');
+  if (side.classList.contains('acctopen')) { closeAcct(); return; }
+  var r = $('ucard').getBoundingClientRect();
+  side.querySelector('.acct').style.top = Math.round(r.top) + 'px';
+  side.classList.add('acctopen');
+}
 
 function stepMonth(dir) {
   var sel = $('selM'), i = sel.selectedIndex + dir;
@@ -1771,6 +1797,15 @@ function setupShell() {
   $('thDark').onclick = function () { pick('dark'); };
   paintTheme();
 
+  $('sideTog').onclick = function () {
+    setSideMini(!document.querySelector('.shell').classList.contains('mini'), true);
+  };
+  setSideMini(!!recall('gr-side-mini', false), false);
+  $('ucard').onclick = function (e) { e.stopPropagation(); toggleAcct(); };
+  document.addEventListener('click', function (e) {
+    if ($('side').classList.contains('acctopen') && !e.target.closest('.acct')) closeAcct();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAcct(); });
   $('btnMenu').onclick = function () { $('side').classList.add('open'); $('scrim').classList.add('on'); };
   $('scrim').onclick = closeMenu;
   $('mPrev').onclick = function () { stepMonth(-1); };
