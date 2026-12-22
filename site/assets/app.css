@@ -348,3 +348,25 @@ table.kv td:first-child{color:var(--ink-2)}
 }
 @media(max-width:960px){.sidetog{display:none}}
 @media(prefers-reduced-motion:reduce){.shell,.sidetog,.sidetog svg{transition:none}}
+
+/* Lead Gen table, compact: one-line dates, capped role and budget, an icon to delete */
+#lgTable th,#lgTable td{padding-left:10px;padding-right:10px}
+#lgTable td.lday{white-space:nowrap}
+#lgTable td.lday span{color:var(--muted);font-size:12px}
+#lgTable .trunc{max-width:210px}
+#lgTable .trunc.cp{max-width:130px}
+#lgTable .lnote{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+#lgTable td.lact{white-space:nowrap}
+.btn.xbtn{padding:6px 7px;vertical-align:middle}
+.btn.xbtn svg{width:14px;height:14px;display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.lbest{margin-top:8px;font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:8px}
+/* shorter screens (e.g. 1280x800 laptops): tighten the rail so every page still fits */
+@media(min-width:961px) and (max-height:880px){
+  .shell.mini .side{gap:6px}
+  .shell.mini .sbrand .logo{height:28px}
+  .shell.mini .ucard .av{width:32px;height:32px}
+  .shell.mini .snav button{padding:5px 2px;gap:2px}
+  .shell.mini .snav .sec{margin:4px 12px}
+  .shell.mini .sfoot{padding-top:6px}
+  .shell.mini .themeseg button{height:24px}
+}

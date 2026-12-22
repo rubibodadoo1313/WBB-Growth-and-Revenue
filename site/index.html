@@ -213,7 +213,7 @@
     <div class="card" style="margin-top:16px">
       <h2>Leads <span class="n" id="lgCount"></span></h2>
       <div class="toolbar" style="margin-bottom:12px">
-        <input class="f" id="lgQ" placeholder="Search company, role, platform, notes…" style="min-width:240px">
+        <input class="f" id="lgQ" placeholder="Search company, role, notes…" style="min-width:240px">
         <button class="btn primary sm" id="btnLead">Add a lead</button>
         <select class="f" id="lgView">
           <option value="all">All leads</option>
@@ -461,6 +461,7 @@
   <div class="mbody">
     <div class="mhead"><b id="lmTitle">Add a lead</b><button class="btn ghost sm" id="lmX" aria-label="Close">✕</button></div>
     <div style="padding:18px">
+      <div id="lmBest" style="margin-bottom:14px"></div>
       <div class="fgrid">
         <label class="fld"><span>Date sourced</span><input class="f" type="date" id="lmDate"></label>
         <label class="fld"><span>Platform</span><select class="f" id="lmPlat"></select></label>

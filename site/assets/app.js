@@ -673,6 +673,16 @@ function renderLeadTable() {
   drawLeadTable();
 }
 
+// "2026-12-21" -> "12-21-26": short enough to sit on one line with "2 days ago".
+function shortDay(d) { return d ? d.slice(5, 7) + '-' + d.slice(8, 10) + '-' + d.slice(2, 4) : '—'; }
+
+// The best thing that has come of a lead so far. Shown in the Edit and
+// Assign boxes rather than as a column, so the table stays narrow.
+function bestLine(l) {
+  return '<div class="lbest">Best result so far: ' + (l.bo ? '<span class="chip" style="color:' + (SCOLOR[l.bo] || 'var(--muted)') +
+    '"><i></i>' + esc(l.bo) + '</span>' : '<span class="note">not pitched yet</span>') + '</div>';
+}
+
 function drawLeadTable() {
   var lq = S.lq;
   if (!lq.loaded) return;
@@ -687,23 +697,22 @@ function drawLeadTable() {
   var allTicked = shown.length && shown.every(function (l) { return S.leadSel[l.id]; });
   var html = '<thead><tr>' + (assign ? '<th class="tight"><input type="checkbox" id="lgAll" aria-label="Tick all shown"' + (allTicked ? ' checked' : '') + '></th>' : '') +
     '<th>Sourced</th><th>Company</th><th>Role</th><th>Platform</th><th>Compensation</th>' +
-    '<th>Pitched under</th><th>Best result</th>' + (assign || edit ? '<th></th>' : '') + '</tr></thead><tbody>';
+    '<th>Pitched under</th>' + (assign || edit ? '<th></th>' : '') + '</tr></thead><tbody>';
   shown.forEach(function (l, i) {
     var open = assign && leadOpenFor(l, mine).length;
     html += '<tr' + (S.leadSel[l.id] ? ' class="sel"' : '') + '>' +
       (assign ? '<td class="tight"><input type="checkbox" data-li="' + i + '"' + (S.leadSel[l.id] ? ' checked' : '') + ' aria-label="Tick lead"></td>' : '') +
-      '<td class="tight">' + esc(l.d) + '<span class="sub">' + (l.inf ? 'inferred' : daysAgo(l.d) === 1 ? '1 day ago' : daysAgo(l.d) + ' days ago') + '</span></td>' +
+      '<td class="tight lday">' + shortDay(l.d) + ' <span>· ' + (l.inf ? 'inferred' : daysAgo(l.d) === 1 ? '1 day ago' : daysAgo(l.d) + ' days ago') + '</span></td>' +
       '<td>' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
-      '<td>' + (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener"><span class="trunc">' + esc(l.r || 'link') + '</span></a>'
-        : '<span class="trunc">' + esc(l.r || '—') + '</span>') +
-        (l.nt ? '<span class="lnote" title="' + esc(l.nt) + '"><b>Note:</b> ' + esc(l.nt.length > 90 ? l.nt.slice(0, 88) + '…' : l.nt) + '</span>' : '') + '</td>' +
+      '<td>' + (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener" title="' + esc(l.r || '') + '"><span class="trunc">' + esc(l.r || 'link') + '</span></a>'
+        : '<span class="trunc" title="' + esc(l.r || '') + '">' + esc(l.r || '—') + '</span>') +
+        (l.nt ? '<span class="lnote" title="' + esc(l.nt) + '"><b>Note:</b> ' + esc(l.nt) + '</span>' : '') + '</td>' +
       '<td class="tight">' + esc(l.p || '—') + '</td>' +
-      '<td class="tight">' + (l.cp ? esc(l.cp.slice(0, 28)) : '<span class="note">—</span>') + '</td>' +
+      '<td class="tight">' + (l.cp ? '<span class="trunc cp" title="' + esc(l.cp) + '">' + esc(l.cp) + '</span>' : '<span class="note">—</span>') + '</td>' +
       '<td class="tight pu">' + pitchedUnder(l) + '</td>' +
-      '<td class="tight">' + (l.bo ? '<span class="chip" style="color:' + (SCOLOR[l.bo] || 'var(--muted)') + '"><i></i>' + esc(l.bo) + '</span>' : '<span class="note">—</span>') + '</td>' +
-      (assign || edit ? '<td class="tight">' +
+      (assign || edit ? '<td class="tight lact">' +
         (assign ? '<button class="btn sm' + (open ? ' primary' : '') + '" data-la="' + i + '">Assign</button> ' : '') +
-        (edit ? '<button class="btn sm" data-le="' + i + '">Edit</button> <button class="btn sm danger" data-ld="' + i + '">Delete</button>' : '') +
+        (edit ? '<button class="btn sm" data-le="' + i + '">Edit</button> <button class="btn sm danger xbtn" data-ld="' + i + '" title="Delete lead" aria-label="Delete lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '') +
         '</td>' : '') + '</tr>';
   });
   $('lgTable').innerHTML = shown.length ? html + '</tbody>'
@@ -807,7 +816,7 @@ function openAssign(list) {
   var mine = visibleCodes(), one = list.length === 1 ? list[0] : null;
   $('asTitle').textContent = one ? 'Assign lead' : 'Assign ' + list.length + ' leads';
   $('asWhat').innerHTML = one
-    ? '<b>' + esc(one.co || 'No company') + '</b> · ' + esc(one.r || 'no role') + '<span class="sub">' + esc(one.p || '—') + ' · sourced ' + esc(one.d) + '</span>'
+    ? '<b>' + esc(one.co || 'No company') + '</b> · ' + esc(one.r || 'no role') + '<span class="sub">' + esc(one.p || '—') + ' · sourced ' + esc(one.d) + '</span>' + bestLine(one)
     : list.length + ' leads. A contractor that already has a lead (assigned, pitched or not a fit) is left out for that lead.';
   var noted = list.filter(function (l) { return l.nt; });
   if (noted.length) $('asWhat').innerHTML += '<div class="asnote"><b>' + (one ? 'Note from lead generation' : noted.length === 1 ? '1 of these has a note' : noted.length + ' of these have a note') + '</b>' +
@@ -2517,6 +2526,8 @@ function notesLeft() {
 function openLead(lead) {
   S.editLead = lead || null;
   $('lmTitle').textContent = lead ? 'Edit lead' : 'Add a lead';
+  $('lmBest').innerHTML = lead ? bestLine(lead) : '';
+  $('lmBest').style.display = lead ? '' : 'none';
   $('lmPlat').innerHTML = LEAD_PLATFORMS.map(function (p) {
     return '<option' + (lead && lead.p === p ? ' selected' : '') + '>' + p + '</option>';
   }).join('') + (lead && lead.p && LEAD_PLATFORMS.indexOf(lead.p) < 0 ? '<option selected>' + esc(lead.p) + '</option>' : '');
