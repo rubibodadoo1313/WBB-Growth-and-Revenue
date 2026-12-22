@@ -383,14 +383,35 @@
     <div style="padding:18px">
       <p id="asWhat" style="margin-bottom:14px"></p>
       <div class="fld"><span>Contractors</span><div class="ascodes" id="asCodes"></div></div>
-      <p class="note" style="margin-top:12px">Assigning puts the lead in the Pitch Log as <b>Pending</b>, under the contractors you tick, with the company, role and link filled in. Change it to Sent in the Pitch Log once it goes out; the date moves to that day. Pending pitches do not count as outreach.</p>
+      <p class="note" style="margin-top:12px">Assigning puts the lead in the Pitch Log under the contractors you tick, with the company, role and link filled in. <b>Assign as Pending</b> if it has not gone out yet: change it to Sent in the Pitch Log once it does (the date moves to that day); Pending pitches do not count as outreach. <b>Assign as Sent</b> if it already went out: it is logged as sent today and counts straight away.</p>
       <label class="fld" style="margin-top:14px"><span>Not a fit? Reason (optional)</span><input class="f" id="asWhy" maxlength="300" placeholder="e.g. needs a US accountant"></label>
     </div>
     <div class="mfoot">
       <span class="note" id="asMsg" role="alert"></span><span style="flex:1"></span>
       <button class="btn" id="asCancel" type="button">Cancel</button>
       <button class="btn" id="asSkip" type="button">Not a fit</button>
-      <button class="btn primary" id="asSave" type="button">Assign as Pending</button>
+      <button class="btn" id="asSave" type="button">Assign as Pending</button>
+      <button class="btn primary" id="asSent" type="button">Assign as Sent</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="viewModal">
+  <div class="mbody">
+    <div class="mhead"><b id="vwTitle">Lead</b><button class="btn ghost sm" id="vwX" type="button" aria-label="Close">✕</button></div>
+    <div style="padding:18px">
+      <div id="vwBody"></div>
+      <div id="vwAddBox" class="vadd">
+        <label class="fld"><span>Add a note for the team</span>
+          <textarea class="f" id="vwAdd" maxlength="1000" rows="3" placeholder="e.g. This client is blocked already, do not pitch again"></textarea></label>
+        <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn primary sm" id="vwAddBtn" type="button">Add note</button></div>
+      </div>
+    </div>
+    <div class="mfoot">
+      <span class="note" id="vwMsg" role="alert"></span><span style="flex:1"></span>
+      <button class="btn" id="vwClose" type="button">Close</button>
+      <button class="btn" id="vwEdit" type="button">Edit lead</button>
+      <button class="btn primary" id="vwAssign" type="button">Assign…</button>
     </div>
   </div>
 </div>

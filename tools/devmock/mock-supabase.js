@@ -42,7 +42,7 @@
         gr_profiles: PEOPLE.slice(), gr_targets: [], invites: [],
         gr_contractors: [['AB', 1], ['DCA', 0], ['HFC', 1], ['KPK', 1], ['MAP', 1], ['PNL', 0]].map(function (c) { return { code: c[0], name: c[0], tracked: !!c[1] }; }),
         gr_assignments: [['HFC', 'u-apple'], ['MAP', 'u-apple'], ['AB', 'u-dansh'], ['KPK', 'u-dansh']].map(function (a) { return { contractor_code: a[0], person_id: a[1], kind: 'owner', starts_on: '2026-06-01', ends_on: null }; }), gr_pitch_events: [], gr_evaluations: [],
-        gr_pitches: [], gr_social_daily: [], gr_leads: [], gr_import_stats: [], gr_lead_skips: []
+        gr_pitches: [], gr_social_daily: [], gr_leads: [], gr_import_stats: [], gr_lead_skips: [], gr_lead_comments: []
       };
       out.summary = r[0];
       if (!empty) {
@@ -146,6 +146,10 @@
             if (!STAFF && !(MINE && MINE.indexOf(row.contractor_code) >= 0)) { clash = { code: '42501' }; return; }
             if (rows.some(function (r) { return r.lead_id === row.lead_id && r.contractor_code === row.contractor_code; })) { clash = { code: '23505' }; return; }
           }
+          if (q.table === 'gr_lead_comments') {
+            row = { id: row.id, lead_id: p.lead_id, body: p.body, author: ME, created_at: new Date().toISOString(), edited_at: null, deleted_at: null, deleted_by: null };
+            if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) { clash = { code: '42501' }; return; }
+          }
           if (q.table === 'gr_leads') {
             row.link_key = row.link ? row.link.trim().toLowerCase().replace(/https?:\/\/(www\.)?/g, '').replace(/\/+$/, '') : null;
             if (row.link_key && rows.some(function (r) { return r.link_key === row.link_key; })) { clash = row; return; }
@@ -153,7 +157,7 @@
           rows.push(row); made.push(row);
         });
         if (clash) return { data: null, error: { code: clash.code || '23505', message: clash.code === '42501' ? 'new row violates row-level security policy' : 'duplicate key value violates unique constraint' } };
-        return { data: q.wantRows ? made.map(function (r) { return { id: r.id }; }) : null, error: null };
+        return { data: q.wantRows ? made.map(function (r) { return q.table === 'gr_lead_comments' ? Object.assign({}, r) : { id: r.id }; }) : null, error: null };
       }
       if (q.op === 'upsert') {
         var keys = (q.conflict || 'id').split(',');
@@ -164,12 +168,32 @@
       }
       hit = rows.filter(function (r) {
         if (q.table === 'gr_pitches' && MINE && MINE.indexOf(r.contractor_code) < 0) return false;   // the database's own rule
+        if (q.table === 'gr_lead_comments') {
+          if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return false;
+          if (r.deleted_at && r.author !== ME && ROLE !== 'admin') return false;
+          if (q.op === 'update' && r.author !== ME && ROLE !== 'admin') return false;
+        }
         return q.filters.every(function (f) { return f(r); });
       });
       if (q.op === 'delete') {
         if (q.table === 'gr_lead_skips' && !STAFF) hit = hit.filter(function (r) { return MINE && MINE.indexOf(r.contractor_code) >= 0; });
         d[q.table] = rows.filter(function (r) { return hit.indexOf(r) < 0; });
         return { data: q.wantRows ? hit.map(function (r) { return { id: r.id }; }) : null, error: null };
+      }
+      if (q.op === 'update' && q.table === 'gr_lead_comments') {
+        var bad = null;
+        hit.forEach(function (r) {
+          var p = q.payload;
+          if ('body' in p && p.body !== r.body && r.author !== ME) bad = 'only the writer can change a note';
+          if ('deleted_at' in p && p.deleted_at === null && r.deleted_by !== ME && ROLE !== 'admin') bad = 'only whoever removed this note can put it back';
+        });
+        if (bad) return { data: null, error: { code: '42501', message: bad } };
+        hit.forEach(function (r) {
+          var p = q.payload;
+          if ('body' in p && p.body !== r.body) { r.body = p.body; r.edited_at = new Date().toISOString(); }
+          if ('deleted_at' in p) { r.deleted_at = p.deleted_at ? new Date().toISOString() : null; r.deleted_by = p.deleted_at ? ME : null; }
+        });
+        return { data: q.wantRows ? hit.map(function (r) { return Object.assign({}, r); }) : null, error: null };
       }
       if (q.op === 'update') {
         hit.forEach(function (r) {
@@ -218,7 +242,8 @@
     var q = (a.p_q || '').trim().toLowerCase();
     if (a.p_ids && a.p_ids.indexOf(l.id) < 0) return false;
     if (a.p_month && l.d.slice(0, 7) !== a.p_month) return false;
-    if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '') + ' ' + (l.nt || '')).toLowerCase().indexOf(q) < 0) return false;
+    if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '') + ' ' + (l.nt || '')).toLowerCase().indexOf(q) < 0 &&
+        !db.gr_lead_comments.some(function (c) { return c.lead_id === l.id && !c.deleted_at && c.body.toLowerCase().indexOf(q) >= 0; })) return false;
     var codes = Object.keys(l.st), nu = TRACKED.filter(function (c) { return l.st[c]; }).length;
     var best = Math.max.apply(null, [0].concat(codes.map(function (c) { var x = l.st[c]; return x.k === 'p' && x.pd < x.n ? x.b : 0; })));
     switch (a.p_view || 'all') {
@@ -267,7 +292,8 @@
         if (s.lead_id === l.id && !st[s.contractor_code]) st[s.contractor_code] = { k: 'x', id: s.id, d: s.skipped_at.slice(0, 10), h: s.skipped_by, why: s.reason };
       });
       return { id: l.id, d: l.sourced_on, inf: l.date_inferred, p: l.platform, co: l.company, r: l.role_title, l: l.link,
-        cp: l.compensation, n: l.contact_name, e: l.email, nt: l.notes || null, st: st };
+        cp: l.compensation, n: l.contact_name, e: l.email, nt: l.notes || null,
+        nn: d.gr_lead_comments.filter(function (c) { return c.lead_id === l.id && !c.deleted_at; }).length, st: st };
     });
   }
 

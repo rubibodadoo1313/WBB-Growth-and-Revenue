@@ -222,6 +222,30 @@ async function dbUndoPitches(ids) {
   await ok(await sb.from('gr_pitches').update({ deleted_at: new Date().toISOString() }).in('id', ids).select('id'));
 }
 
+// ---- team notes on a lead (migration 0019)
+// Anyone who works the leads adds notes under their own name. Only the writer
+// changes the text; the writer or the admin removes one (soft delete); only
+// whoever removed it, or the admin, puts it back. The database enforces it.
+var NOTE_COLS = 'id,lead_id,body,author,created_at,edited_at';
+function noteError(e) {
+  if (e && e.code === '42501') return new Error(/only|writer|removed/.test(e.message || '') ? e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.' : 'You are not allowed to do that.');
+  return e;
+}
+async function dbLeadNotes(leadId) {
+  return ok(await sb.from('gr_lead_comments').select(NOTE_COLS).eq('lead_id', leadId).is('deleted_at', null).order('created_at'));
+}
+async function dbAddLeadNote(leadId, body) {
+  var res = await sb.from('gr_lead_comments').insert({ lead_id: leadId, body: body }).select(NOTE_COLS);
+  if (res.error) throw noteError(res.error);
+  return res.data[0];
+}
+async function dbChangeLeadNote(id, change) {
+  var res = await sb.from('gr_lead_comments').update(change).eq('id', id).select(NOTE_COLS);
+  if (res.error) throw noteError(res.error);
+  if (!res.data || !res.data.length) throw new Error('The database did not accept that change.');
+  return res.data[0];
+}
+
 // Not a fit for a contractor: rows of { lead_id, contractor_code, reason }.
 async function dbSkipLeads(rows) {
   var res = await sb.from('gr_lead_skips').insert(rows).select('id');

@@ -696,7 +696,7 @@ function drawLeadTable() {
   var lq = S.lq;
   if (!lq.loaded) return;
   if (!S.leadSel) S.leadSel = {};
-  var view = $('lgView').value, mine = visibleCodes();
+  var view = $('lgView').value;
   var assign = canAssign(), edit = can('editLeads');
   // The database's order, as the Sort box asks (see leadSort).
   var shown = lq.rows;
@@ -706,23 +706,21 @@ function drawLeadTable() {
   var allTicked = shown.length && shown.every(function (l) { return S.leadSel[l.id]; });
   var html = '<thead><tr>' + (assign ? '<th class="tight"><input type="checkbox" id="lgAll" aria-label="Tick all shown"' + (allTicked ? ' checked' : '') + '></th>' : '') +
     '<th>Sourced</th><th>Company</th><th>Role</th><th>Platform</th><th>Compensation</th>' +
-    '<th>Pitched under</th>' + (assign || edit ? '<th></th>' : '') + '</tr></thead><tbody>';
+    '<th>Pitched under</th><th></th></tr></thead><tbody>';
   shown.forEach(function (l, i) {
-    var open = assign && leadOpenFor(l, mine).length;
     html += '<tr' + (S.leadSel[l.id] ? ' class="sel"' : '') + '>' +
       (assign ? '<td class="tight"><input type="checkbox" data-li="' + i + '"' + (S.leadSel[l.id] ? ' checked' : '') + ' aria-label="Tick lead"></td>' : '') +
       '<td class="tight lday">' + shortDay(l.d) + ' <span>· ' + (l.inf ? 'inferred' : daysAgo(l.d) === 1 ? '1 day ago' : daysAgo(l.d) + ' days ago') + '</span></td>' +
       '<td>' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
       '<td>' + (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener" title="' + esc(l.r || '') + '"><span class="trunc">' + esc(l.r || 'link') + '</span></a>'
         : '<span class="trunc" title="' + esc(l.r || '') + '">' + esc(l.r || '—') + '</span>') +
-        (l.nt ? '<span class="lnote" title="' + esc(l.nt) + '"><b>Note:</b> ' + esc(l.nt) + '</span>' : '') + '</td>' +
+        noteLink(l, i) + '</td>' +
       '<td class="tight">' + esc(l.p || '—') + '</td>' +
       '<td class="tight">' + (l.cp ? '<span class="trunc cp" title="' + esc(l.cp) + '">' + esc(l.cp) + '</span>' : '<span class="note">—</span>') + '</td>' +
       '<td class="tight pu">' + pitchedUnder(l) + '</td>' +
-      (assign || edit ? '<td class="tight lact">' +
-        (assign ? '<button class="btn sm' + (open ? ' primary' : '') + '" data-la="' + i + '">Assign</button> ' : '') +
-        (edit ? '<button class="btn sm" data-le="' + i + '">Edit</button> <button class="btn sm danger xbtn" data-ld="' + i + '" title="Delete lead" aria-label="Delete lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '') +
-        '</td>' : '') + '</tr>';
+      '<td class="tight lact"><button class="btn sm xbtn" data-lv="' + i + '" title="View lead and notes" aria-label="View lead and notes">' + EYE + '</button>' +
+        (edit ? ' <button class="btn sm" data-le="' + i + '">Edit</button> <button class="btn sm danger xbtn" data-ld="' + i + '" title="Delete lead" aria-label="Delete lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '') +
+        '</td></tr>';
   });
   $('lgTable').innerHTML = shown.length ? html + '</tbody>'
     : '<tbody><tr><td class="empty">' + (lq.error ? 'Could not load the leads: ' + esc(lq.error)
@@ -730,7 +728,7 @@ function drawLeadTable() {
   var t = $('lgTable');
   t.querySelectorAll('button[data-le]').forEach(function (b) { b.onclick = function () { openLead(S.shownLeads[+this.dataset.le]); }; });
   t.querySelectorAll('button[data-ld]').forEach(function (b) { b.onclick = function () { deleteLead(S.shownLeads[+this.dataset.ld]); }; });
-  t.querySelectorAll('button[data-la]').forEach(function (b) { b.onclick = function () { openAssign([S.shownLeads[+this.dataset.la]]); }; });
+  t.querySelectorAll('[data-lv]').forEach(function (b) { b.onclick = function () { openView(S.shownLeads[+this.dataset.lv]); }; });
   t.querySelectorAll('button[data-rx]').forEach(function (b) { b.onclick = function () { reopenLead(leadById(this.dataset.lid), this.dataset.rx); }; });
   t.querySelectorAll('input[data-li]').forEach(function (b) {
     b.onchange = function () {
@@ -818,6 +816,132 @@ function leadBar() {
   $('lgSel').textContent = n + (n === 1 ? ' lead ticked' : ' leads ticked');
 }
 
+// ---- the lead view: everything about one lead, and the team's notes on it
+
+var EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+// In the Role cell: a link to the notes rather than the notes themselves,
+// which can be long. Rey's note counts as one.
+function noteLink(l, i) {
+  var n = (l.nt ? 1 : 0) + (l.nn || 0);
+  return n ? '<button type="button" class="linkbtn lnotes" data-lv="' + i + '">' + (n === 1 ? 'View note' : 'View notes (' + n + ')') + '</button>' : '';
+}
+
+// Who can add notes: everyone who works the leads (the database checks too).
+function canNote() { return ['admin', 'mgp', 'leadgen', 'sales'].indexOf(S.role) >= 0; }
+
+function noteWhen(iso) {
+  var d = new Date(iso), mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  return d.getDate() + ' ' + mon + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') + ', ' +
+    d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function openView(lead) {
+  S.viewing = { lead: lead, notes: null, err: null, editing: null };
+  $('vwAdd').value = ''; $('vwMsg').textContent = '';
+  $('vwAddBox').hidden = !canNote();
+  $('vwAssign').hidden = !canAssign();
+  $('vwEdit').hidden = !can('editLeads');
+  drawView();
+  $('viewModal').classList.add('on');
+  loadViewNotes();
+}
+function closeView() { $('viewModal').classList.remove('on'); S.viewing = null; }
+
+async function loadViewNotes() {
+  var v = S.viewing;
+  try { v.notes = await dbLeadNotes(v.lead.id); v.err = null; } catch (e) { v.err = e.message || String(e); }
+  if (S.viewing === v) drawView();
+}
+
+function viewStatus(l, c) {
+  var s = l.st[c];
+  if (!s) return '<span class="note">open</span>';
+  if (s.k === 'x') return '<span class="bad">not a fit</span>' + (s.why ? ': ' + esc(s.why) : '') + '<span class="sub">marked' + (s.h ? ' by ' + esc(nameOf(s.h)) : '') + ' on ' + esc(s.d) + '</span>';
+  var sent = s.n - (s.pd || 0);
+  return (sent ? n0(sent) + (sent === 1 ? ' pitch' : ' pitches') + (s.pd ? ' + ' + s.pd + ' pending' : '') : '<em class="pend">assigned, pending</em>') +
+    '<span class="sub">' + (s.h ? esc(nameOf(s.h)) + ' · ' : '') + 'since ' + esc(s.d) + '</span>';
+}
+
+function drawView() {
+  var v = S.viewing;
+  if (!v) return;
+  var l = v.lead, me = S.user && S.user.id, admin = S.role === 'admin';
+  $('vwTitle').textContent = l.co || 'Lead';
+  var html = '<div class="vhead">' +
+    (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener"><b>' + esc(l.r || 'Open the job post') + '</b></a>' : '<b>' + esc(l.r || 'No role') + '</b>') +
+    '<span class="sub">' + [esc(l.p || '—'), l.cp ? esc(l.cp) : null, 'sourced ' + esc(l.d) + (l.inf ? ' (inferred)' : ' · ' + (daysAgo(l.d) === 1 ? '1 day ago' : daysAgo(l.d) + ' days ago'))]
+      .filter(Boolean).join(' · ') + '</span>' +
+    (l.n || l.e ? '<span class="sub">Contact: ' + esc([l.n, l.e].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>';
+  var codes = SALES_CODES.length ? SALES_CODES : Object.keys(l.st);
+  html += '<div class="vgrid">' + codes.map(function (c) { return '<div><b>' + esc(c) + '</b><div>' + viewStatus(l, c) + '</div></div>'; }).join('') + '</div>';
+  html += bestLine(l);
+  if (l.nt) html += '<div class="asnote"><b>Note from lead generation</b><p>' + esc(l.nt) + '</p></div>';
+  html += '<h4 class="vnh4">Team notes</h4>';
+  if (v.err) html += '<p class="note">Could not load the notes: ' + esc(v.err) + '</p>';
+  else if (!v.notes) html += '<p class="note">Loading notes…</p>';
+  else if (!v.notes.length) html += '<p class="note">No team notes yet.</p>';
+  else html += v.notes.map(function (n) {
+    var mine = n.author === me, acts = '';
+    if (mine && v.editing !== n.id) acts += '<button type="button" class="linkbtn" data-ne="' + n.id + '">Edit</button>';
+    if ((mine || admin) && v.editing !== n.id) acts += '<button type="button" class="linkbtn" data-nr="' + n.id + '">Remove</button>';
+    return '<div class="vnote"><div class="vnmeta"><span><b>' + esc(mine ? 'You' : nameOf(n.author)) + '</b> added a note · ' + noteWhen(n.created_at) +
+      (n.edited_at ? ' <span class="note">(edited)</span>' : '') + '</span><span class="vnacts">' + acts + '</span></div>' +
+      (v.editing === n.id
+        ? '<textarea class="f" id="vwEditBox" maxlength="1000" rows="3">' + esc(n.body) + '</textarea>' +
+          '<div class="vnacts" style="margin-top:6px"><button type="button" class="btn sm primary" data-ns="' + n.id + '">Save</button><button type="button" class="btn sm" data-nc="1">Cancel</button></div>'
+        : '<p>' + esc(n.body) + '</p>') + '</div>';
+  }).join('');
+  var body = $('vwBody');
+  body.innerHTML = html;
+  body.querySelectorAll('[data-ne]').forEach(function (b) { b.onclick = function () { v.editing = +this.dataset.ne; drawView(); var t = $('vwEditBox'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }; });
+  body.querySelectorAll('[data-nc]').forEach(function (b) { b.onclick = function () { v.editing = null; drawView(); }; });
+  body.querySelectorAll('[data-ns]').forEach(function (b) { b.onclick = function () { saveNoteEdit(+this.dataset.ns, this); }; });
+  body.querySelectorAll('[data-nr]').forEach(function (b) { b.onclick = function () { removeNote(+this.dataset.nr); }; });
+}
+
+async function addNote() {
+  var v = S.viewing, text = $('vwAdd').value.trim();
+  if (!v) return;
+  if (!text) { $('vwMsg').textContent = 'Write the note first.'; return; }
+  $('vwAddBtn').disabled = true; $('vwMsg').textContent = '';
+  try {
+    var n = await dbAddLeadNote(v.lead.id, text);
+    if (v.notes) v.notes.push(n);
+    $('vwAdd').value = '';
+    if (S.viewing === v) drawView();
+    refreshLeads([v.lead.id]);
+  } catch (e) { $('vwMsg').textContent = 'Could not add the note: ' + (e.message || e); }
+  $('vwAddBtn').disabled = false;
+}
+
+async function saveNoteEdit(id, btn) {
+  var v = S.viewing, text = ($('vwEditBox').value || '').trim();
+  if (!text) { $('vwMsg').textContent = 'A note cannot be empty. Use Remove instead.'; return; }
+  btn.disabled = true;
+  try {
+    var n = await dbChangeLeadNote(id, { body: text });
+    v.notes = v.notes.map(function (x) { return x.id === id ? n : x; });
+    v.editing = null; $('vwMsg').textContent = '';
+  } catch (e) { $('vwMsg').textContent = 'Could not save: ' + (e.message || e); btn.disabled = false; return; }
+  if (S.viewing === v) drawView();
+}
+
+async function removeNote(id) {
+  var v = S.viewing;
+  try { await dbChangeLeadNote(id, { deleted_at: new Date().toISOString() }); }
+  catch (e) { $('vwMsg').textContent = 'Could not remove: ' + (e.message || e); return; }
+  v.notes = v.notes.filter(function (x) { return x.id !== id; });
+  if (S.viewing === v) drawView();
+  refreshLeads([v.lead.id]);
+  toast('Note removed.', 'Undo', async function () {
+    try { await dbChangeLeadNote(id, { deleted_at: null }); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
+    if (S.viewing === v) loadViewNotes();
+    refreshLeads([v.lead.id]);
+    toast('Note put back.');
+  });
+}
+
 // ---- the Assign dialog, for one lead or every ticked one
 
 function openAssign(list) {
@@ -838,7 +962,7 @@ function openAssign(list) {
       (taken ? '<small>' + esc(taken) + '</small>' : '') + '</label>';
   }).join('') || '<span class="note">You have no contractors to assign to.</span>';
   $('asWhy').value = ''; $('asMsg').textContent = '';
-  $('asSave').disabled = $('asSkip').disabled = false;
+  $('asSave').disabled = $('asSent').disabled = $('asSkip').disabled = false;
   $('assignModal').classList.add('on');
   var first = $('asCodes').querySelector('input:not([disabled])');
   if (first) first.focus();
@@ -856,7 +980,8 @@ function assignPairs() {
 }
 function leftOutNote(n) { return n ? ' Left out ' + n + ' that already had that contractor.' : ''; }
 
-async function saveAssign() {
+// status: 'Pending' (assigned, not sent yet) or 'Sent' (already went out today).
+async function saveAssign(status) {
   var w = assignPairs();
   if (!w.codes.length) { $('asMsg').textContent = 'Tick at least one contractor.'; return; }
   if (!w.pairs.length) { $('asMsg').textContent = 'Nothing to assign: those contractors already have these leads.'; return; }
@@ -864,20 +989,21 @@ async function saveAssign() {
   var rows = w.pairs.map(function (pr) {
     var l = pr[0];
     return {
-      lead_id: l.id, contractor_code: pr[1], pitched_on: today, status: 'Pending', source: 'manual',
+      lead_id: l.id, contractor_code: pr[1], pitched_on: today, status: status, source: 'manual',
       platform: l.p || null, company: l.co || null, role_title: l.r || null, link: l.l || null,
       contact_name: l.n || null, email: l.e || null, handled_by: defaultHandler(pr[1]) || null
     };
   });
-  $('asSave').disabled = $('asSkip').disabled = true;
+  $('asSave').disabled = $('asSent').disabled = $('asSkip').disabled = true;
   var ids;
   try { ids = await dbInsertPitchesReturning(rows); }
-  catch (e) { $('asSave').disabled = $('asSkip').disabled = false; $('asMsg').textContent = 'Could not assign: ' + (e.message || e); return; }
+  catch (e) { $('asSave').disabled = $('asSent').disabled = $('asSkip').disabled = false; $('asMsg').textContent = 'Could not assign: ' + (e.message || e); return; }
   closeAssign();
   S.leadSel = {};
   var leadIds = uniqIds(w.pairs);
   afterLeadChange(false, leadIds);
-  toast('Assigned. ' + rows.length + (rows.length === 1 ? ' Pending pitch is' : ' Pending pitches are') + ' now in the Pitch Log.' + leftOutNote(w.left), 'Undo', async function () {
+  toast((status === 'Sent' ? 'Assigned as Sent. ' + rows.length + (rows.length === 1 ? ' pitch is' : ' pitches are') + ' in the Pitch Log as sent today.'
+    : 'Assigned. ' + rows.length + (rows.length === 1 ? ' Pending pitch is' : ' Pending pitches are') + ' now in the Pitch Log.') + leftOutNote(w.left), 'Undo', async function () {
     try { await dbUndoPitches(ids); } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
     afterLeadChange(false, leadIds);
     toast('Undone.');
@@ -889,9 +1015,9 @@ async function saveSkip() {
   if (!w.codes.length) { $('asMsg').textContent = 'Tick the contractors this lead is not a fit for.'; return; }
   if (!w.pairs.length) { $('asMsg').textContent = 'Nothing to mark: those contractors already have these leads.'; return; }
   var why = $('asWhy').value.trim() || null, ids;
-  $('asSave').disabled = $('asSkip').disabled = true;
+  $('asSave').disabled = $('asSent').disabled = $('asSkip').disabled = true;
   try { ids = await dbSkipLeads(w.pairs.map(function (pr) { return { lead_id: pr[0].id, contractor_code: pr[1], reason: why }; })); }
-  catch (e) { $('asSave').disabled = $('asSkip').disabled = false; $('asMsg').textContent = 'Could not mark it: ' + (e.message || e); return; }
+  catch (e) { $('asSave').disabled = $('asSent').disabled = $('asSkip').disabled = false; $('asMsg').textContent = 'Could not mark it: ' + (e.message || e); return; }
   closeAssign();
   S.leadSel = {};
   var leadIds = uniqIds(w.pairs);
@@ -2958,7 +3084,12 @@ function boot() {
   };
   $('lgClear').onclick = function () { S.leadSel = {}; renderLeadTable(); };
   $('asX').onclick = $('asCancel').onclick = closeAssign;
-  $('asSave').onclick = saveAssign;
+  $('asSave').onclick = function () { saveAssign('Pending'); };
+  $('asSent').onclick = function () { saveAssign('Sent'); };
+  $('vwX').onclick = $('vwClose').onclick = closeView;
+  $('vwAddBtn').onclick = addNote;
+  $('vwAssign').onclick = function () { var l = S.viewing.lead; closeView(); openAssign([l]); };
+  $('vwEdit').onclick = function () { var l = S.viewing.lead; closeView(); openLead(l); };
   $('asSkip').onclick = saveSkip;
   // search once typing pauses, not on every key
   $('lmNotes').oninput = notesLeft;
