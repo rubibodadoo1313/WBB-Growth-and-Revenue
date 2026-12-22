@@ -710,7 +710,7 @@ function drawLeadTable() {
   shown.forEach(function (l, i) {
     html += '<tr' + (S.leadSel[l.id] ? ' class="sel"' : '') + '>' +
       (assign ? '<td class="tight"><input type="checkbox" data-li="' + i + '"' + (S.leadSel[l.id] ? ' checked' : '') + ' aria-label="Tick lead"></td>' : '') +
-      '<td class="tight lday">' + shortDay(l.d) + ' <span>· ' + (l.inf ? 'inferred' : daysAgo(l.d) === 1 ? '1 day ago' : daysAgo(l.d) + ' days ago') + '</span></td>' +
+      '<td class="tight lday">' + shortDay(l.d) + ' <span' + (!l.inf && daysAgo(l.d) === 0 ? ' class="today"' : '') + '>· ' + (l.inf ? 'inferred' : agoText(l.d)) + '</span></td>' +
       '<td class="lco">' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
       '<td>' + (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener" title="' + esc(l.r || '') + '"><span class="trunc">' + esc(l.r || 'link') + '</span></a>'
         : '<span class="trunc" title="' + esc(l.r || '') + '">' + esc(l.r || '—') + '</span>') +
@@ -763,12 +763,61 @@ function leadUsage() {
       if (S.lqUse === mine && S.page === 'leadgen') leadUsage();
     }).catch(function (e) { if (window.console) console.error(e); });
   }
+  newToday();
   var u = S.lqUse.data;
   if (!u) { if (!$('lgUse').innerHTML) $('lgUse').innerHTML = '<div class="loadnote">Counting…</div>'; return; }
   $('lgUse').innerHTML =
-    kpi('Not used yet', n0(u.waiting), u.oldest ? 'oldest sourced ' + u.oldest + ', ' + daysAgo(u.oldest) + ' days ago' : 'none waiting', 'var(--red)') +
+    kpi('Not used yet', n0(u.waiting), u.oldest ? 'oldest sourced ' + u.oldest + ', ' + agoText(u.oldest) : 'none waiting', 'var(--red)') +
     kpi('Partly used', n0(u.partly), pct1(u.partly, u.leads) + ' of leads · some contractors still open', 'var(--amber)') +
     kpi('Fully used', n0(u.fully), pct1(u.fully, u.leads) + ' of leads · all ' + u.contractors + ' contractors pitched or passed', 'var(--green)');
+}
+
+// ---- new today: how many leads Rey sourced today (and yesterday), so the
+// team reviews the newest first. Read again whenever the usage counts are
+// (a lead added, assigned or deleted), and when the day changes.
+
+function localISO(back) {
+  var d = new Date(); d.setDate(d.getDate() - (back || 0));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function countDays(rows, day) { return rows.filter(function (l) { return l.d === day; }).length; }
+
+function newToday() {
+  var today = localISO(0), sales = S.role === 'sales';
+  if (!S.lqNew || S.lqNew.use !== S.lqUse || S.lqNew.day !== today) {
+    var mine = S.lqNew = { use: S.lqUse, day: today, data: null };
+    // Newest first, so today's and yesterday's leads are the first rows; 300
+    // is several days of Rey's work.
+    var jobs = [dbLeadPage({ view: 'all', sort: 'new', limit: 300 })];
+    if (sales) jobs.push(dbLeadPage({ view: 'open', codes: visibleCodes(), sort: 'new', limit: 300 }));
+    Promise.all(jobs).then(function (res) {
+      var all = res[0].rows;
+      mine.data = { today: countDays(all, today), yesterday: countDays(all, localISO(1)),
+        open: sales ? countDays(res[1].rows, today) : null };
+      if (S.lqNew === mine && S.page === 'leadgen') drawNewToday();
+    }).catch(function (e) { if (window.console) console.error(e); });
+  }
+  drawNewToday();
+}
+
+function drawNewToday() {
+  var box = $('lgNew'), n = S.lqNew && S.lqNew.data;
+  if (!n) { box.hidden = true; return; }
+  var plural = function (k) { return n0(k) + (k === 1 ? ' lead' : ' leads'); };
+  box.hidden = false;
+  box.innerHTML = '<i class="dot"></i>' +
+    (n.today ? '<b>New today: ' + plural(n.today) + '</b>' : '<b>No new leads yet today</b>') +
+    (n.open != null && n.today ? ' · ' + n0(n.open) + ' still open for your contractors' : '') +
+    ' · yesterday ' + n0(n.yesterday) +
+    (n.today || n.yesterday ? ' <button class="linkbtn" id="lgNewShow" type="button">Show newest first</button>' : '');
+  if ($('lgNewShow')) $('lgNewShow').onclick = function () {
+    var view = S.role === 'sales' ? 'open' : 'all';
+    var picked = recall('gr-lead-sort', {}) || {};
+    picked[view] = 'new';
+    store('gr-lead-sort', picked);
+    $('lgView').value = view; $('lgQ').value = '';
+    renderLeadTable();
+  };
 }
 
 // ---------------------------------------------------------------- assigning leads
@@ -782,7 +831,15 @@ function leadUsage() {
 
 function canAssign() { return S.role === 'sales' || can('seeAll'); }
 function leadOpenFor(l, list) { return list.filter(function (c) { return !l.st[c]; }); }
-function daysAgo(iso) { return Math.max(0, Math.round((Date.now() - new Date(iso + 'T00:00:00').getTime()) / 864e5)); }
+// Whole calendar days between a date and today, on this computer's calendar.
+// Counting hours and rounding made a lead from this morning read "1 day ago"
+// by the afternoon.
+function daysAgo(iso) {
+  var now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  var p = String(iso).split('-'), then = Date.UTC(+p[0], +p[1] - 1, +p[2]);
+  return Math.max(0, Math.round((today - then) / 864e5));
+}
+function agoText(iso) { var n = daysAgo(iso); return n === 0 ? 'today' : n === 1 ? '1 day ago' : n + ' days ago'; }
 
 // The Pitched under cell: who has it, which are still Pending, who passed.
 function pitchedUnder(l) {
@@ -871,7 +928,7 @@ function drawView() {
   $('vwTitle').textContent = l.co || 'Lead';
   var html = '<div class="vhead">' +
     (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener"><b>' + esc(l.r || 'Open the job post') + '</b></a>' : '<b>' + esc(l.r || 'No role') + '</b>') +
-    '<span class="sub">' + [esc(l.p || '—'), l.cp ? esc(l.cp) : null, 'sourced ' + esc(l.d) + (l.inf ? ' (inferred)' : ' · ' + (daysAgo(l.d) === 1 ? '1 day ago' : daysAgo(l.d) + ' days ago'))]
+    '<span class="sub">' + [esc(l.p || '—'), l.cp ? esc(l.cp) : null, 'sourced ' + esc(l.d) + (l.inf ? ' (inferred)' : ' · ' + agoText(l.d))]
       .filter(Boolean).join(' · ') + '</span>' +
     (l.n || l.e ? '<span class="sub">Contact: ' + esc([l.n, l.e].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>';
   var codes = SALES_CODES.length ? SALES_CODES : Object.keys(l.st);

@@ -403,3 +403,10 @@ table.kv td:first-child{color:var(--ink-2)}
 #logTable .trunc{max-width:clamp(140px, calc(100cqw - 930px), 360px)}
 #logTable td.lhd{width:90px;max-width:90px;white-space:normal}
 #logTable.hand .trunc{max-width:clamp(120px, calc(100cqw - 1035px), 360px)}
+
+/* lead gen: today's leads stand out, and the New today strip above the list */
+#lgTable td.lday span.today{color:var(--orange);font-weight:700}
+.lnew{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin:-2px 0 12px;font-size:13.5px;color:var(--muted)}
+.lnew b{color:var(--ink, inherit)}
+.lnew .dot{width:8px;height:8px;border-radius:50%;background:var(--orange);display:inline-block;margin-right:4px}
+.lnew .linkbtn{margin-left:6px}
