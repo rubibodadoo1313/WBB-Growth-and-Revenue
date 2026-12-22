@@ -351,8 +351,15 @@ table.kv td:first-child{color:var(--ink-2)}
 #lgTable th,#lgTable td{padding-left:10px;padding-right:10px}
 #lgTable td.lday{white-space:nowrap}
 #lgTable td.lday span{color:var(--muted);font-size:12px}
-#lgTable .trunc{max-width:210px}
-#lgTable .trunc.cp{max-width:130px}
+/* Role takes whatever the other columns leave (they are fixed or capped), so
+   it shows as much of the title as fits without scrolling sideways. The
+   numbers are the other columns' widths: with Edit and the X (Rey, MGP,
+   admin) the buttons column is wider. */
+.lgwrap{container-type:inline-size}
+#lgTable td.lco{width:150px;max-width:150px;min-width:100px;white-space:normal;overflow-wrap:anywhere}
+#lgTable .trunc{max-width:clamp(180px, calc(100cqw - 770px), 420px)}
+#lgTable.edits .trunc{max-width:clamp(180px, calc(100cqw - 850px), 420px)}
+#lgTable .trunc.cp{max-width:180px}
 #lgTable td.lact{white-space:nowrap}
 .btn.xbtn{padding:6px 7px;vertical-align:middle}
 .btn.xbtn svg{width:14px;height:14px;display:block;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
@@ -382,3 +389,6 @@ table.kv td:first-child{color:var(--ink-2)}
 .vnacts{display:flex;gap:10px;flex-shrink:0}
 .vadd{margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
 .vadd textarea,#vwEditBox{width:100%;resize:vertical;min-height:64px}
+
+/* pitch log: ticked rows */
+#logTable tr.sel td{background:var(--orange-tint)}

@@ -142,6 +142,16 @@ async function dbUpdatePitch(id, fields) {
   if (!rows.length) throw new Error('The database did not accept that change. You may not be allowed to edit this pitch.');
 }
 
+// Several pitches at once; returns the ids the database changed.
+async function dbUpdatePitches(ids, fields) {
+  var rows = await ok(await sb.from('gr_pitches').update(fields).in('id', ids).select('id'));
+  if (rows.length < ids.length) throw new Error((ids.length - rows.length) + ' of them could not be changed. You may not be allowed to edit those pitches.');
+  return rows.map(function (r) { return r.id; });
+}
+async function dbPitchesByIds(ids) {
+  return (await ok(await sb.from('gr_pitches').select(PITCH_COLS).in('id', ids))).map(mapPitch);
+}
+
 async function dbInsertPitches(rows) {
   await ok(await sb.from('gr_pitches').insert(rows));
 }

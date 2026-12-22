@@ -711,7 +711,7 @@ function drawLeadTable() {
     html += '<tr' + (S.leadSel[l.id] ? ' class="sel"' : '') + '>' +
       (assign ? '<td class="tight"><input type="checkbox" data-li="' + i + '"' + (S.leadSel[l.id] ? ' checked' : '') + ' aria-label="Tick lead"></td>' : '') +
       '<td class="tight lday">' + shortDay(l.d) + ' <span>· ' + (l.inf ? 'inferred' : daysAgo(l.d) === 1 ? '1 day ago' : daysAgo(l.d) + ' days ago') + '</span></td>' +
-      '<td>' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
+      '<td class="lco">' + (l.co ? esc(l.co) : '<span class="note">—</span>') + '</td>' +
       '<td>' + (l.l ? '<a class="lnk" href="' + esc(l.l) + '" target="_blank" rel="noopener" title="' + esc(l.r || '') + '"><span class="trunc">' + esc(l.r || 'link') + '</span></a>'
         : '<span class="trunc" title="' + esc(l.r || '') + '">' + esc(l.r || '—') + '</span>') +
         noteLink(l, i) + '</td>' +
@@ -722,6 +722,7 @@ function drawLeadTable() {
         (edit ? ' <button class="btn sm" data-le="' + i + '">Edit</button> <button class="btn sm danger xbtn" data-ld="' + i + '" title="Delete lead" aria-label="Delete lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '') +
         '</td></tr>';
   });
+  $('lgTable').classList.toggle('edits', edit);
   $('lgTable').innerHTML = shown.length ? html + '</tbody>'
     : '<tbody><tr><td class="empty">' + (lq.error ? 'Could not load the leads: ' + esc(lq.error)
       : view === 'open' ? 'Nothing open for your contractors here. Every lead has been assigned or passed on.' : 'No leads match') + '</td></tr></tbody>';
@@ -1553,7 +1554,7 @@ function renderAnalytics() {
 function logFilters() {
   return {
     codes: codes(), month: S.m, status: $('logS').value || 'ALL', platform: $('logP').value || 'ALL',
-    handler: $('logH').value || 'ALL', q: ($('logQ').value || '').trim()
+    handler: showHandler() ? ($('logH').value || 'ALL') : 'ALL', q: ($('logQ').value || '').trim()
   };
 }
 
@@ -1565,6 +1566,7 @@ async function loadLogPage(more) {
   if (!more || !S.logPage || S.logPage.key !== key) {
     more = false;
     S.logPage = { key: key, rows: [], count: 0, loading: true };
+    S.logSel = {}; logBar();
     $('logTable').innerHTML = '<tbody><tr><td class="loadnote">Loading the pitch log…</td></tr></tbody>';
     $('logCount').textContent = 'Loading…';
     $('logMore').style.display = 'none';
@@ -1590,23 +1592,32 @@ async function loadLogPage(more) {
 }
 
 function renderLog() {
+  $('logH').hidden = !showHandler();
   var key = JSON.stringify(logFilters());
   if (!S.logPage || S.logPage.key !== key) { loadLogPage(false); return; }
   if (!S.logPage.loading) drawLog();
 }
 
+// Who handled each pitch matters to MGP and the admin; a sales person sees
+// only their own contractors, so for them the column and filter are noise.
+function showHandler() { return can('seeAll'); }
+
 function drawLog() {
-  var page = S.logPage, shown = page.rows;
+  var page = S.logPage, shown = page.rows, hand = showHandler(), tick = can('edit');
+  if (!S.logSel) S.logSel = {};
   $('logCount').textContent = n0(page.count) + ' rows';
-  var html = '<thead><tr><th>Date</th><th>Contractor</th><th>Handler</th><th>Company</th><th>Role</th>' +
+  var allTicked = shown.length && shown.every(function (r) { return S.logSel[r.id]; });
+  var html = '<thead><tr>' + (tick ? '<th class="tight"><input type="checkbox" id="logAll" aria-label="Tick all shown"' + (allTicked ? ' checked' : '') + '></th>' : '') +
+    '<th>Date</th><th>Contractor</th>' + (hand ? '<th>Handler</th>' : '') + '<th>Company</th><th>Role</th>' +
     '<th>Platform</th><th>Status</th><th>Lead</th><th>Contact</th>' + (can('edit') ? '<th></th>' : '') + '</tr></thead><tbody>';
   S.shownRows = shown;
   for (var i = 0; i < shown.length; i++) {
     var r = shown[i];
-    html += '<tr>' +
+    html += '<tr' + (S.logSel[r.id] ? ' class="sel"' : '') + '>' +
+      (tick ? '<td class="tight"><input type="checkbox" data-pi="' + i + '"' + (S.logSel[r.id] ? ' checked' : '') + ' aria-label="Tick pitch"></td>' : '') +
       '<td class="tight">' + esc(r.d) + (r.inf ? '<span class="sub">inferred</span>' : '') + '</td>' +
       '<td class="tight"><span class="chip">' + esc(r.c) + '</span></td>' +
-      '<td class="tight">' + (r.hn ? esc(r.hn) : '<span class="note" title="The old sheets did not record who handled each pitch">not recorded</span>') + '</td>' +
+      (hand ? '<td class="tight">' + (r.hn ? esc(r.hn) : '<span class="note" title="The old sheets did not record who handled each pitch">not recorded</span>') + '</td>' : '') +
       '<td>' + (r.co ? esc(r.co) : '<span class="note">—</span>') + '</td>' +
       '<td>' + (r.l ? '<a class="lnk" href="' + esc(r.l) + '" target="_blank" rel="noopener"><span class="trunc">' + esc(r.r || 'link') + '</span></a>'
         : '<span class="trunc">' + esc(r.r || '—') + '</span>') + '</td>' +
@@ -1623,6 +1634,20 @@ function drawLog() {
   for (var q = 0; q < eb.length; q++) eb[q].onclick = function () { openPitch(S.shownRows[+this.dataset.i]); };
   var db = $('logTable').querySelectorAll('button[data-del]');
   for (var w = 0; w < db.length; w++) db[w].onclick = function () { deletePitch(S.shownRows[+this.dataset.del]); };
+  $('logTable').querySelectorAll('input[data-pi]').forEach(function (b) {
+    b.onchange = function () {
+      var r = S.shownRows[+this.dataset.pi];
+      if (this.checked) S.logSel[r.id] = r; else delete S.logSel[r.id];
+      this.closest('tr').classList.toggle('sel', this.checked);
+      logBar();
+    };
+  });
+  if ($('logAll')) $('logAll').onchange = function () {
+    var on = this.checked;
+    S.shownRows.forEach(function (r) { if (on) S.logSel[r.id] = r; else delete S.logSel[r.id]; });
+    drawLog();
+  };
+  logBar();
   var hidden = page.count - shown.length;
   $('logMore').style.display = hidden > 0 ? '' : 'none';
   $('logMore').textContent = 'Show more (' + n0(hidden) + ' more)';
@@ -2406,6 +2431,97 @@ function mergeSocial() {
 var STATUS_CHOICES = ['Sent', 'Pending', 'Replied', 'Warm Lead', 'Scheduled DC', '1st Follow Up',
   '2nd Follow Up', '3rd Follow Up', 'Nurture', 'Closed', 'Lost', 'No Response', 'Unspecified'];
 
+// ---- change the status of every ticked pitch at once
+
+function logBar() {
+  var n = Object.keys(S.logSel || {}).length;
+  $('logBar').classList.toggle('on', n > 0);
+  $('logSelN').textContent = n + (n === 1 ? ' pitch ticked' : ' pitches ticked');
+}
+
+function bulkRows() { return Object.keys(S.logSel || {}).map(function (k) { return S.logSel[k]; }); }
+
+function openBulk() {
+  var rows = bulkRows();
+  if (!rows.length) return;
+  $('bkTitle').textContent = 'Change the status of ' + rows.length + (rows.length === 1 ? ' pitch' : ' pitches');
+  $('bkS').innerHTML = '<option value="">Pick a status…</option>' + STATUS_CHOICES.map(function (s) { return '<option>' + esc(s) + '</option>'; }).join('');
+  $('bkMsg').textContent = '';
+  bulkHint();
+  $('bkApply').disabled = false;
+  $('bulkModal').classList.add('on');
+  $('bkS').focus();
+}
+function closeBulk() { $('bulkModal').classList.remove('on'); }
+
+// What Apply will do, said before it is clicked.
+function bulkHint() {
+  var to = $('bkS').value, rows = bulkRows();
+  if (!to) { $('bkHint').textContent = ''; return; }
+  var target = to === 'Unspecified' ? null : to;
+  var same = rows.filter(function (r) { return (r.s || null) === target; }).length;
+  var dated = rows.filter(function (r) { return r.s === 'Pending' && target !== 'Pending'; }).length;
+  $('bkHint').textContent = [
+    dated ? dated + (dated === 1 ? ' is Pending, so its date moves' : ' are Pending, so their dates move') + ' to today, the day they went out.' : '',
+    same ? same + (same === 1 ? ' already has' : ' already have') + ' that status and stay as they are.' : '',
+    rows.length - dated - same > 0 ? 'The others keep their dates.' : ''
+  ].filter(Boolean).join(' ');
+}
+
+async function applyBulk() {
+  var to = $('bkS').value;
+  if (!to) { $('bkMsg').textContent = 'Pick a status first.'; return; }
+  var target = to === 'Unspecified' ? null : to, today = new Date().toISOString().slice(0, 10);
+  var rows = bulkRows().filter(function (r) { return (r.s || null) !== target; });
+  if (!rows.length) { $('bkMsg').textContent = 'Those pitches already have that status.'; return; }
+  var dated = rows.filter(function (r) { return r.s === 'Pending' && target !== 'Pending'; });
+  var kept = rows.filter(function (r) { return dated.indexOf(r) < 0; });
+  // for Undo: each pitch's old status and date
+  var before = rows.map(function (r) { return { id: r.id, s: r.s || null, d: r.d, inf: !!r.inf }; });
+  $('bkApply').disabled = true;
+  try {
+    if (dated.length) await dbUpdatePitches(dated.map(function (r) { return r.id; }), { status: target, pitched_on: today, date_inferred: false });
+    if (kept.length) await dbUpdatePitches(kept.map(function (r) { return r.id; }), { status: target });
+  } catch (e) {
+    $('bkApply').disabled = false;
+    $('bkMsg').textContent = 'Could not change them: ' + (e.message || e);
+    await refreshLogRows(rows.map(function (r) { return r.id; }));   // some may have changed before the error
+    return;
+  }
+  closeBulk();
+  S.logSel = {};
+  await afterBulk(rows.map(function (r) { return r.id; }));
+  toast('Changed ' + rows.length + (rows.length === 1 ? ' pitch' : ' pitches') + ' to ' + (target || 'Unspecified') + '.', 'Undo', async function () {
+    try {
+      // one update per old status and date
+      var groups = {};
+      before.forEach(function (b) { var k = JSON.stringify([b.s, b.d, b.inf]); (groups[k] = groups[k] || []).push(b.id); });
+      for (var k in groups) {
+        var g = JSON.parse(k);
+        await dbUpdatePitches(groups[k], { status: g[0], pitched_on: g[1], date_inferred: g[2] });
+      }
+    } catch (e) { toast('Could not undo: ' + (e.message || e)); return; }
+    await afterBulk(before.map(function (b) { return b.id; }));
+    toast('Undone.');
+  });
+}
+
+// Put the changed pitches back in the list where they were, freshly read.
+async function refreshLogRows(ids) {
+  if (!S.logPage) return;
+  var page = S.logPage, fresh;
+  try { fresh = await dbPitchesByIds(ids); } catch (e) { S.logPage = null; if (S.page === 'log') renderLog(); return; }
+  var by = {};
+  fresh.forEach(function (r) { by[r.id] = r; });
+  page.rows = page.rows.map(function (r) { return by[r.id] || r; });
+  if (S.page === 'log' && S.logPage === page) drawLog();
+}
+async function afterBulk(ids) {
+  S.live = null; S.lq = null; S.lqUse = null;     // the pipeline and the lead queue read statuses too
+  await refreshLogRows(ids);
+  refreshSummary();
+}
+
 // ---- edit one pitch
 
 function openPitch(row) {
@@ -3071,6 +3187,11 @@ function boot() {
   $('logP').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logH').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logMore').onclick = function () { loadLogPage(true); };
+  $('logStatus').onclick = openBulk;
+  $('logClear').onclick = function () { S.logSel = {}; drawLog(); };
+  $('bkX').onclick = $('bkCancel').onclick = closeBulk;
+  $('bkS').onchange = bulkHint;
+  $('bkApply').onclick = applyBulk;
   $('lgView').onchange = function () { renderLeadTable(); };
   $('lgSort').onchange = function () {
     var picked = recall('gr-lead-sort', {}) || {};
