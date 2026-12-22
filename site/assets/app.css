@@ -392,3 +392,14 @@ table.kv td:first-child{color:var(--ink-2)}
 
 /* pitch log: ticked rows */
 #logTable tr.sel td{background:var(--orange-tint)}
+/* Contact: long emails break onto two or three lines so Edit and Delete stay in view */
+#logTable td.lct{width:170px;max-width:170px;min-width:120px;white-space:normal;overflow-wrap:anywhere;font-size:13px}
+#logTable td:last-child{white-space:nowrap}
+/* Role takes what the other columns leave, so Edit and Delete stay on screen.
+   The numbers are the other columns' widths; MGP and admin also see Handler. */
+.logwrap{container-type:inline-size}
+#logTable th,#logTable td{padding-left:10px;padding-right:10px}
+#logTable td:nth-child(4){min-width:100px}
+#logTable .trunc{max-width:clamp(140px, calc(100cqw - 930px), 360px)}
+#logTable td.lhd{width:90px;max-width:90px;white-space:normal}
+#logTable.hand .trunc{max-width:clamp(120px, calc(100cqw - 1035px), 360px)}

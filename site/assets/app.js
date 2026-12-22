@@ -1617,17 +1617,18 @@ function drawLog() {
       (tick ? '<td class="tight"><input type="checkbox" data-pi="' + i + '"' + (S.logSel[r.id] ? ' checked' : '') + ' aria-label="Tick pitch"></td>' : '') +
       '<td class="tight">' + esc(r.d) + (r.inf ? '<span class="sub">inferred</span>' : '') + '</td>' +
       '<td class="tight"><span class="chip">' + esc(r.c) + '</span></td>' +
-      (hand ? '<td class="tight">' + (r.hn ? esc(r.hn) : '<span class="note" title="The old sheets did not record who handled each pitch">not recorded</span>') + '</td>' : '') +
+      (hand ? '<td class="lhd">' + (r.hn ? esc(r.hn) : '<span class="note" title="The old sheets did not record who handled each pitch">not recorded</span>') + '</td>' : '') +
       '<td>' + (r.co ? esc(r.co) : '<span class="note">—</span>') + '</td>' +
       '<td>' + (r.l ? '<a class="lnk" href="' + esc(r.l) + '" target="_blank" rel="noopener"><span class="trunc">' + esc(r.r || 'link') + '</span></a>'
         : '<span class="trunc">' + esc(r.r || '—') + '</span>') + '</td>' +
       '<td class="tight">' + esc(r.p || '—') + '</td>' +
       '<td class="tight"><span class="chip" style="color:' + (SCOLOR[r.s] || 'var(--muted)') + '"><i></i>' + esc(r.s || 'Unspecified') + '</span></td>' +
       '<td class="tight">' + (r.li != null ? '<span class="chip">from lead gen</span>' : '<span class="note">untraced</span>') + '</td>' +
-      '<td>' + (r.e ? esc(r.e) : '<span class="note">—</span>') + '</td>' +
+      '<td class="lct">' + (r.e ? esc(r.e).replace('@', '@<wbr>') : '<span class="note">—</span>') + '</td>' +
       (can('edit') ? '<td class="tight"><button class="btn sm" data-i="' + i + '">Edit</button> <button class="btn sm danger" data-del="' + i + '">Delete</button>' +
         (r.ed ? '<span class="sub">edited by ' + esc(r.ed.by) + '</span>' : '') + '</td>' : '') + '</tr>';
   }
+  $('logTable').classList.toggle('hand', hand);
   $('logTable').innerHTML = shown.length ? html + '</tbody>'
     : '<tbody><tr><td class="empty">Nothing matches those filters</td></tr></tbody>';
   var eb = $('logTable').querySelectorAll('button[data-i]');
