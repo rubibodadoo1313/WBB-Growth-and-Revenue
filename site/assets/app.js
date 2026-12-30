@@ -270,7 +270,10 @@ function kpi(label, value, sub, color) {
 var LEAD_KEYS = ['n', 'pitched', 'pitches', 'replied', 'warm', 'calls', 'closed'];
 
 function leadFacts(ignoreMonth) {
-  return S.sum.lfacts.filter(function (r) { return ignoreMonth || S.m === 'ALL' || r.m === S.m; });
+  var wk = ignoreMonth ? null : pickedWeek();
+  return S.sum.lfacts.filter(function (r) {
+    return ignoreMonth || S.m === 'ALL' || (r.m === S.m && (!wk || r.w === wk));
+  });
 }
 
 function leadTotals(rows) {
@@ -293,10 +296,11 @@ function closedSplit(rows) {
 }
 
 function leadDays(raw) {
-  var out = {}, i, d, src = raw ? S.sum.lead_logged : S.sum.lead_daily;
+  var out = {}, i, d, src = raw ? S.sum.lead_logged : S.sum.lead_daily, wk = pickedWeek();
   for (i = 0; i < src.length; i++) {
     d = src[i];
     if (S.m !== 'ALL' && d.d.slice(0, 7) !== S.m) continue;
+    if (wk && socialWeekOf(d.d).w !== wk) continue;
     out[d.d] = d.n;
   }
   return out;
@@ -471,6 +475,8 @@ function teamCards() {
 // ---------------------------------------------------------------- lead gen
 
 function renderLeadGen() {
+  fillSocialWeeks();
+  drawUnderTicks();
   // Apple and Luzee come here to pick leads: the list, not Rey's charts.
   var listOnly = S.role === 'sales';
   $('lgStats').style.display = listOnly ? 'none' : '';
@@ -484,7 +490,8 @@ function renderLeadGen() {
   var rows = leadFacts(), t = leadTotals(rows), ld = leadDays();
   var dayKeys = Object.keys(ld), dayN = dayKeys.length, sum = 0, i;
   for (i = 0; i < dayKeys.length; i++) sum += ld[dayKeys[i]];
-  var span = S.m === 'ALL' ? 'All months' : monthLabel(S.m);
+  var lwk = pickedWeek();
+  var span = S.m === 'ALL' ? 'All months' : lwk ? weekName(S.m, lwk) + ' (' + weekSpan(S.m, lwk) + ')' : monthLabel(S.m);
   $('lgSub').textContent = span + ' · ' + n0(t.n) + ' leads sourced by ' + (namesOf('leadgen') || 'lead generation') + ' · ' +
     'sourced ' + (S.sum.meta.leads_first || '—') + ' to ' + (S.sum.meta.leads_last || '—');
 
@@ -592,9 +599,11 @@ function renderLeadGen() {
 var LEAD_PAGE = 150;
 
 function leadFilters() {
-  var view = $('lgView').value || 'all';
+  var view = $('lgView').value || 'all', wk = pickedWeek(), wr = wk ? weekRange(S.m, wk) : null;
   return {
     view: view, q: ($('lgQ').value || '').trim(), month: S.m === 'ALL' ? null : S.m,
+    from: wr ? wr.from : null, to: wr ? wr.to : null,
+    under: (S.lgUnder || []).length ? S.lgUnder.slice().sort() : null,
     codes: view === 'open' ? visibleCodes() : null, sort: leadSort(view)
   };
 }
@@ -667,6 +676,24 @@ async function insertLead(id, at) {
   lq.rows.splice(Math.min(at || 0, lq.rows.length), 0, prepLead(res.rows[0]));
   lq.total++;
   if (S.page === 'leadgen' && S.lq === lq) drawLeadTable();
+}
+
+// "Pitched under" tick boxes: only leads pitched (or assigned) under any of
+// the contractors ticked. None ticked: no filter.
+function drawUnderTicks() {
+  var box = $('lgUnder'), have = (S.lgUnder || []).join(',');
+  if (box.dataset.codes === SALES_CODES.join(',') + '|' + have) return;
+  box.dataset.codes = SALES_CODES.join(',') + '|' + have;
+  box.innerHTML = '<span class="lbl">Pitched under</span>' + SALES_CODES.map(function (c) {
+    return '<label class="tick"><input type="checkbox" value="' + esc(c) + '"' + ((S.lgUnder || []).indexOf(c) >= 0 ? ' checked' : '') + '> ' + esc(c) + '</label>';
+  }).join('');
+  box.querySelectorAll('input').forEach(function (b) {
+    b.onchange = function () {
+      S.lgUnder = [].slice.call(box.querySelectorAll('input:checked')).map(function (x) { return x.value; });
+      box.dataset.codes = SALES_CODES.join(',') + '|' + S.lgUnder.join(',');
+      renderLeadTable();
+    };
+  });
 }
 
 function renderLeadTable() {
@@ -757,10 +784,10 @@ function drawLeadTable() {
 // for none, some or all of the contractors. The goal is that every lead is used.
 // Counted by the database (gr_lead_usage), for the month picked.
 function leadUsage() {
-  var key = S.m;
+  var wk = pickedWeek(), wr = wk ? weekRange(S.m, wk) : null, key = S.m + (wk ? '#' + wk : '');
   if (!S.lqUse || S.lqUse.key !== key) {
     var mine = S.lqUse = { key: key, data: null };
-    dbLeadUsage(key === 'ALL' ? null : key).then(function (u) {
+    dbLeadUsage(S.m === 'ALL' ? null : S.m, wr).then(function (u) {
       mine.data = u;
       if (S.lqUse === mine && S.page === 'leadgen') leadUsage();
     }).catch(function (e) { if (window.console) console.error(e); });
@@ -1140,9 +1167,17 @@ function markSuspect(rows) {
   });
 }
 
-// On the Social page a week of the month can be picked as well (S.sw: 'ALL'
-// or 1-5). Other pages that read social figures (the Overview) use the month.
-function socialWeek() { return S.page === 'social' && S.m !== 'ALL' && S.sw && S.sw !== 'ALL' ? +S.sw : null; }
+// On the Social and Lead Gen pages a week of the month can be picked as well
+// (S.sw: 'ALL' or 1-5). Other pages (the Overview) use the month.
+var WEEK_PAGES = { social: 1, leadgen: 1 };
+function pickedWeek() { return WEEK_PAGES[S.page] && S.m !== 'ALL' && S.sw && S.sw !== 'ALL' ? +S.sw : null; }
+function socialWeek() { return pickedWeek(); }
+// The first and last day of week w of month m, as 2026-12-08 / 2026-12-14.
+function weekRange(m, w) {
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+  var from = (w - 1) * 7 + 1, to = w === 5 ? daysIn(m) : Math.min(w * 7, daysIn(m));
+  return { from: m + '-' + pad(from), to: m + '-' + pad(to) };
+}
 function inSocialScope(d) {
   if (S.m === 'ALL') return true;
   if (d.slice(0, 7) !== S.m) return false;
@@ -1154,7 +1189,7 @@ function smmScope() { return S.smm.filter(function (r) { return inSocialScope(r.
 // The Week box: All weeks, then Week 1 (1-7) ... Week 5, for the month picked.
 function fillSocialWeeks() {
   var box = $('selSW');
-  box.hidden = S.page !== 'social';
+  box.hidden = !WEEK_PAGES[S.page];
   if (S.m === 'ALL') {
     box.innerHTML = '<option value="ALL">All weeks</option>'; box.disabled = true; box.title = 'Pick a month first';
     S.sw = 'ALL'; return;
@@ -1712,10 +1747,30 @@ function renderAnalytics() {
 
 
 function logFilters() {
+  var q = ($('logQ').value || '').trim(), day = logDay();
+  if (!day && ISO_DAY.test(q) && realDay(q)) { day = q; q = ''; }   // a date typed into the search
   return {
-    codes: codes(), month: S.m, status: $('logS').value || 'ALL', platform: $('logP').value || 'ALL',
-    handler: showHandler() ? ($('logH').value || 'ALL') : 'ALL', q: ($('logQ').value || '').trim()
+    codes: codes(), month: day ? 'ALL' : S.m, day: day, status: $('logS').value || 'ALL', platform: $('logP').value || 'ALL',
+    handler: showHandler() ? ($('logH').value || 'ALL') : 'ALL', q: q
   };
+}
+
+// The Date box: one day, typed as 2026-11-24 (or picked). Half-typed or not a
+// real date counts as no date; a full one that does not exist turns the box red.
+var ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+function realDay(s) { var d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; }
+function logDay() {
+  var v = ($('logD').value || '').trim();
+  return ISO_DAY.test(v) && realDay(v) ? v : null;
+}
+function longDay(iso) {
+  return +iso.slice(8, 10) + ' ' + MONTH_LABEL[+iso.slice(5, 7)] + ' ' + iso.slice(0, 4);
+}
+function onLogDate() {
+  var v = ($('logD').value || '').trim(), bad = v && !logDay();
+  $('logD').classList.toggle('bad', !!(bad && v.length >= 10));
+  $('logDClear').hidden = !v;
+  renderLog();   // half-typed or not a real date: the list without a date
 }
 
 // Forget what was fetched, so the next view asks the database again.
@@ -1765,7 +1820,8 @@ function showHandler() { return can('seeAll'); }
 function drawLog() {
   var page = S.logPage, shown = page.rows, hand = showHandler(), tick = can('edit');
   if (!S.logSel) S.logSel = {};
-  $('logCount').textContent = n0(page.count) + ' rows';
+  var f = JSON.parse(page.key);
+  $('logCount').textContent = (f.day ? 'Pitches on ' + longDay(f.day) + ' · ' : '') + n0(page.count) + ' rows';
   var allTicked = shown.length && shown.every(function (r) { return S.logSel[r.id]; });
   var html = '<thead><tr>' + (tick ? '<th class="tight"><input type="checkbox" id="logAll" aria-label="Tick all shown"' + (allTicked ? ' checked' : '') + '></th>' : '') +
     '<th>Date</th><th>Contractor</th>' + (hand ? '<th>Handler</th>' : '') + '<th>Company</th><th>Role</th>' +
@@ -3310,7 +3366,7 @@ function show(page) {
   $('filters').style.display = (page === 'evals' || page === 'manage') ? 'none' : '';
   // The Weekly page has its own week picker in place of the month one.
   $('filters').querySelector('.mnav').style.visibility = page === 'weekly' ? 'hidden' : '';
-  $('selSW').hidden = page !== 'social';
+  $('selSW').hidden = !WEEK_PAGES[page];
   var tabs = document.querySelectorAll('#tabs button'), i;
   for (i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.p === page);
   var panels = document.querySelectorAll('.panel');
@@ -3347,6 +3403,15 @@ function boot() {
   $('wPrev').onclick = function () { stepWeek(-1); };
   $('wNext').onclick = function () { stepWeek(1); };
   $('logQ').oninput = function () { clearTimeout(S.searchTimer); S.searchTimer = setTimeout(renderLog, 300); };
+  $('logD').oninput = function () { clearTimeout(S.dayTimer); S.dayTimer = setTimeout(onLogDate, 250); };
+  $('logDPick').onclick = function () {
+    var cal = $('logDCal');
+    cal.value = logDay() || '';
+    if (cal.showPicker) { try { cal.showPicker(); return; } catch (e) { /* fall through */ } }
+    cal.focus(); cal.click();
+  };
+  $('logDCal').onchange = function () { $('logD').value = this.value; onLogDate(); };
+  $('logDClear').onclick = function () { $('logD').value = ''; onLogDate(); $('logD').focus(); };
   $('logS').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logP').onchange = function () { S.logLimit = 200; renderLog(); };
   $('logH').onchange = function () { S.logLimit = 200; renderLog(); };

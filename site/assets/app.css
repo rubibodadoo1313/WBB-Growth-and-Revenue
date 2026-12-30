@@ -411,3 +411,17 @@ table.kv td:first-child{color:var(--ink-2)}
 .lnew b{color:var(--ink, inherit)}
 .lnew .dot{width:8px;height:8px;border-radius:50%;background:var(--orange);display:inline-block;margin-right:4px}
 .lnew .linkbtn{margin-left:6px}
+
+/* Pitch Log: the Date box (typed as 2026-11-24, or picked from the calendar) */
+.datef{display:inline-flex;align-items:center;gap:4px;position:relative}
+.datef input.f{width:168px;font-variant-numeric:tabular-nums}
+.datef input.f.bad{border-color:var(--red)}
+.datef input[type=date]{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+
+/* Lead Gen: "Pitched under" tick boxes */
+.ticks{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 6px;padding:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13px}
+.ticks:empty{display:none}
+.ticks .lbl{color:var(--muted);font-weight:600;margin-right:2px}
+.ticks .tick{display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:7px;cursor:pointer;font-weight:600}
+.ticks .tick:hover{background:var(--soft)}
+.ticks .tick input{margin:0;accent-color:var(--orange)}

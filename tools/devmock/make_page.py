@@ -57,6 +57,28 @@ for k, n in wf.items():
 summary["wfacts"] = [{"m": k[0], "w": k[1], "c": k[2], "p": k[3], "s": k[4], "n": n} for k, n in sorted(wf.items()) if k[4] != "Pending"]
 summary["pending"] = [{"m": k[0], "w": k[1], "c": k[2], "n": n} for k, n in sorted(pend.items())]
 summary["facts"] = [f for f in summary["facts"] if f.get("s") != "Pending"]
+# Lead facts by week (0021): the local summary has months only, so each
+# month's figures are shared out over its weeks in step with the leads
+# sourced each day (lead_daily). A stand-in approximation; only counts.
+wk_share = {}
+for d in summary.get("lead_daily", []):
+    m, w = d["d"][:7], min((int(d["d"][8:10]) - 1) // 7 + 1, 5)
+    wk_share.setdefault(m, Counter())[w] += d["n"]
+lf = []
+for r in summary.get("lfacts", []):
+    share = wk_share.get(r["m"]) or Counter({1: 1})
+    tot = sum(share.values()); weeks = sorted(share)
+    parts = {w: dict(r, w=w) for w in weeks}
+    for k in ("n", "pitched", "pitches", "replied", "warm", "calls", "closed"):
+        if k not in r:
+            continue
+        left = r[k]
+        for i, w in enumerate(weeks):
+            v = left if i == len(weeks) - 1 else round(r[k] * share[w] / tot)
+            v = min(v, left); left -= v
+            parts[w][k] = v
+    lf.extend(p for p in parts.values() if p.get("n"))
+summary["lfacts"] = lf
 with open(os.path.join(target, "data", "summary.json"), "w", encoding="utf-8") as fh:
     json.dump(summary, fh)
 shutil.copy(os.path.join(root, "tools", "devmock", "mock-supabase.js"), os.path.join(target, "mock-supabase.js"))

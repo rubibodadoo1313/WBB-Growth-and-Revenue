@@ -95,16 +95,25 @@ function nextMonth(m) {
 
 // One page of the pitch log, filtered and sorted by the database, plus how many
 // rows match in total. Only what is on screen crosses the network.
+// A pasted link is matched on its core: no https://, www., tracking after a
+// "?" or "#", or trailing slash, so the same post copied twice still matches.
+function linkCore(s) {
+  s = String(s).trim();
+  if (!/^(https?:\/\/|www\.)\S+$/i.test(s)) return s;
+  return s.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+}
+
 async function dbPitchPage(f, offset, limit) {
   var q = sb.from('gr_pitches').select(PITCH_COLS, { count: 'exact' })
     .in('contractor_code', f.codes).is('deleted_at', null);
-  if (f.month !== 'ALL') q = q.gte('pitched_on', f.month + '-01').lt('pitched_on', nextMonth(f.month));
+  if (f.day) q = q.eq('pitched_on', f.day);
+  else if (f.month !== 'ALL') q = q.gte('pitched_on', f.month + '-01').lt('pitched_on', nextMonth(f.month));
   if (f.status === 'Unspecified') q = q.is('status', null); else if (f.status !== 'ALL') q = q.eq('status', f.status);
   if (f.platform === 'Unspecified') q = q.is('platform', null); else if (f.platform !== 'ALL') q = q.eq('platform', f.platform);
   if (f.handler === 'NONE') q = q.is('handled_by', null); else if (f.handler !== 'ALL') q = q.eq('handled_by', f.handler);
-  var term = (f.q || '').replace(/["\\,()*%]/g, ' ').replace(/\s+/g, ' ').trim();
+  var term = linkCore(f.q || '').replace(/["\\,()*%]/g, ' ').replace(/\s+/g, ' ').trim();
   if (term) {
-    q = q.or(['company', 'role_title', 'email', 'contact_name'].map(function (c) {
+    q = q.or(['company', 'role_title', 'email', 'contact_name', 'link'].map(function (c) {
       return c + '.ilike."*' + term + '*"';
     }).join(','));
   }
@@ -163,13 +172,14 @@ async function dbInsertPitches(rows) {
 // per-contractor state, so Lead Gen and the Lead queue always agree.
 var LEAD_BEST = { 6: 'Closed', 5: 'Scheduled DC', 4: 'Warm Lead', 3: 'Replied', 1: 'Pitched' };
 // One page of leads for the list's filters, with how many match in all.
-// o: { view, q, month, codes, ids, offset, limit, sort }. The database filters,
+// o: { view, q, month, from, to, under, codes, ids, offset, limit, sort }. The database filters,
 // sorts ('old' / 'new') and works out each lead's per-contractor state; see
 // migrations 0016 and 0018.
 async function dbLeadPage(o) {
   var rows = await ok(await sb.rpc('gr_lead_page', {
     p_view: o.view || 'all', p_q: o.q || null, p_month: o.month || null, p_codes: o.codes || null,
-    p_ids: o.ids || null, p_offset: o.offset || 0, p_limit: o.limit || 150, p_sort: o.sort || null
+    p_ids: o.ids || null, p_offset: o.offset || 0, p_limit: o.limit || 150, p_sort: o.sort || null,
+    p_from: o.from || null, p_to: o.to || null, p_under: o.under || null
   }));
   return { rows: rows.map(shapeLead), total: rows.length ? +rows[0].total : 0 };
 }
@@ -187,8 +197,8 @@ function shapeLead(r) {
 }
 
 // The Lead usage card: leads not used yet, partly and fully, for a month or all.
-async function dbLeadUsage(month) {
-  var rows = await ok(await sb.rpc('gr_lead_usage', { p_month: month || null }));
+async function dbLeadUsage(month, week) {
+  var rows = await ok(await sb.rpc('gr_lead_usage', { p_month: month || null, p_from: week ? week.from : null, p_to: week ? week.to : null }));
   return rows[0] || { leads: 0, waiting: 0, partly: 0, fully: 0, oldest: null, contractors: 0 };
 }
 

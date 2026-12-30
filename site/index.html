@@ -229,6 +229,7 @@
           <option value="old">Oldest first</option>
           <option value="new">Newest first</option>
         </select>
+        <span class="ticks" id="lgUnder" role="group" aria-label="Pitched under"></span>
       </div>
       <div class="qbar" id="lgBar">
         <b id="lgSel"></b>
@@ -319,10 +320,16 @@
       <button class="btn primary sm" id="btnPaste">+ Add pitch</button>
     </div>
     <div class="toolbar">
-      <input class="f" id="logQ" placeholder="Search company, role, email…" style="min-width:240px">
+      <input class="f" id="logQ" placeholder="Search company, role, email, link…" style="min-width:240px">
       <select class="f" id="logS"></select>
       <select class="f" id="logP"></select>
       <select class="f" id="logH" title="Handler"></select>
+      <span class="datef" title="Pitches made on one day. Type it as 2026-11-24 or pick it.">
+        <input class="f" id="logD" placeholder="Date, e.g. 2026-11-24" inputmode="numeric" maxlength="10" aria-label="Pitched on (YYYY-MM-DD)">
+        <button class="btn sm" id="logDPick" type="button" aria-label="Pick a date">📅</button>
+        <input type="date" id="logDCal" tabindex="-1" aria-hidden="true">
+        <button class="btn sm ghost" id="logDClear" type="button" aria-label="Clear the date" hidden>✕</button>
+      </span>
       <span class="grow"></span>
       <span class="chip" id="logCount">—</span>
     </div>

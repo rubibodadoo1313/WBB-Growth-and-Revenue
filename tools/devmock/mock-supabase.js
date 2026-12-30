@@ -255,6 +255,9 @@
     var q = (a.p_q || '').trim().toLowerCase();
     if (a.p_ids && a.p_ids.indexOf(l.id) < 0) return false;
     if (a.p_month && l.d.slice(0, 7) !== a.p_month) return false;
+    if (a.p_from && l.d < a.p_from) return false;
+    if (a.p_to && l.d > a.p_to) return false;
+    if (a.p_under && a.p_under.length && !a.p_under.some(function (c) { return l.st[c] && l.st[c].k === 'p'; })) return false;
     if (q && ((l.co || '') + ' ' + (l.r || '') + ' ' + (l.p || '') + ' ' + (l.nt || '')).toLowerCase().indexOf(q) < 0 &&
         !db.gr_lead_comments.some(function (c) { return c.lead_id === l.id && !c.deleted_at && c.body.toLowerCase().indexOf(q) >= 0; })) return false;
     var codes = Object.keys(l.st), nu = TRACKED.filter(function (c) { return l.st[c]; }).length;
@@ -280,6 +283,7 @@
     var u = { leads: 0, waiting: 0, partly: 0, fully: 0, oldest: null, contractors: TRACKED.length };
     leadQueue(d, {}).forEach(function (l) {
       if (a.p_month && l.d.slice(0, 7) !== a.p_month) return;
+      if ((a.p_from && l.d < a.p_from) || (a.p_to && l.d > a.p_to)) return;
       var nu = TRACKED.filter(function (c) { return l.st[c]; }).length;
       u.leads++;
       if (!nu) { u.waiting++; if (!u.oldest || l.d < u.oldest) u.oldest = l.d; } else if (nu >= TRACKED.length) u.fully++; else u.partly++;
