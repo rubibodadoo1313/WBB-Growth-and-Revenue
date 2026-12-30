@@ -1140,8 +1140,76 @@ function markSuspect(rows) {
   });
 }
 
-function smmScope() {
-  return S.smm.filter(function (r) { return S.m === 'ALL' || r.d.slice(0, 7) === S.m; });
+// On the Social page a week of the month can be picked as well (S.sw: 'ALL'
+// or 1-5). Other pages that read social figures (the Overview) use the month.
+function socialWeek() { return S.page === 'social' && S.m !== 'ALL' && S.sw && S.sw !== 'ALL' ? +S.sw : null; }
+function inSocialScope(d) {
+  if (S.m === 'ALL') return true;
+  if (d.slice(0, 7) !== S.m) return false;
+  var w = socialWeek();
+  return !w || socialWeekOf(d).w === w;
+}
+function smmScope() { return S.smm.filter(function (r) { return inSocialScope(r.d); }); }
+
+// The Week box: All weeks, then Week 1 (1-7) ... Week 5, for the month picked.
+function fillSocialWeeks() {
+  var box = $('selSW');
+  box.hidden = S.page !== 'social';
+  if (S.m === 'ALL') {
+    box.innerHTML = '<option value="ALL">All weeks</option>'; box.disabled = true; box.title = 'Pick a month first';
+    S.sw = 'ALL'; return;
+  }
+  var opts = '<option value="ALL">All weeks</option>';
+  for (var w = 1; w <= weeksIn(S.m); w++) opts += '<option value="' + w + '">Week ' + w + ' · ' + esc(weekSpan(S.m, w)) + '</option>';
+  box.innerHTML = opts; box.disabled = false; box.title = 'Week of the month';
+  box.value = String(S.sw || 'ALL');
+  if (!box.value) { box.value = 'ALL'; S.sw = 'ALL'; }
+}
+
+// Chart labels: months across all months; inside a month, the day.
+function dayLabels(days) {
+  if (S.m === 'ALL') return days.map(function (d, i) {
+    return (i === 0 || d.slice(0, 7) !== days[i - 1].slice(0, 7)) ? MONTH_LABEL[+d.slice(5, 7)] : '';
+  });
+  var every = days.length > 16 ? 5 : days.length > 8 ? 2 : 1;
+  return days.map(function (d, i) { return i % every === 0 ? String(+d.slice(8, 10)) : ''; });
+}
+
+// Views over time, for one platform or several added together. Across all
+// months a day is too jumpy to read, so each point is a week's total there;
+// inside a month or week, each point is a day. Days with nothing logged are
+// left out (not drawn as zero); the total needs every platform logged that day.
+function viewPoints(platforms) {
+  var rows = smmScope().filter(function (r) { return platforms.indexOf(r.p) >= 0; });
+  var byDay = {};
+  rows.forEach(function (r) {
+    if (r.cv == null) return;
+    (byDay[r.d] = byDay[r.d] || { n: 0, v: 0 }).n++;
+    byDay[r.d].v += r.cv;
+  });
+  var days = Object.keys(byDay).filter(function (d) { return byDay[d].n === platforms.length; }).sort();
+  if (S.m !== 'ALL') return { values: days.map(function (d) { return byDay[d].v; }), labels: dayLabels(days), tips: days };
+  var weeks = {}, order = [];
+  days.forEach(function (d) {
+    var k = socialWeekOf(d), key = k.m + '|' + k.w;
+    if (!(key in weeks)) { weeks[key] = 0; order.push(key); }
+    weeks[key] += byDay[d].v;
+  });
+  return {
+    values: order.map(function (k) { return weeks[k]; }),
+    labels: order.map(function (k, i) { return i === 0 || k.slice(0, 7) !== order[i - 1].slice(0, 7) ? MONTH_LABEL[+k.slice(5, 7)] : ''; }),
+    tips: order.map(function (k) { var p = k.split('|'); return 'Week ' + p[1] + ' of ' + monthLabel(p[0]); })
+  };
+}
+function viewChart(title, platforms, color) {
+  var pts = viewPoints(platforms);
+  if (!pts.values.length) return '<div class="card"><h2>' + title + '</h2><div class="empty">No views logged</div></div>';
+  var hi = Math.max.apply(null, pts.values);
+  var mag = Math.pow(10, Math.max(0, Math.floor(Math.log10(hi || 1)) - 1)), step = Math.max(10, Math.ceil(hi / 4 / mag) * mag);
+  var each = S.m === 'ALL' ? 'a week' : 'a day';
+  return '<div class="card"><h2>' + title + ' <span class="n">' + n0(pts.values[0]) + ' → ' + n0(pts.values[pts.values.length - 1]) + ' · ' + each + '</span></h2>' +
+    lineChart([{ name: title, color: color, values: pts.values }], pts.labels,
+      { min: 0, round: step, dots: pts.values.length < 40, tips: pts.tips, label: title }) + '</div>';
 }
 
 function sumField(rows, key) {
@@ -1198,69 +1266,15 @@ function viewKpis(rows) {
   ];
 }
 
-// ---- the weekly overview: the same blocks for one week. Weeks are the Weekly
-// page's: days 1-7 are Week 1, 8-14 Week 2, ... 29 to the month's end Week 5.
-
+// Weeks are the Weekly page's: days 1-7 are Week 1, 8-14 Week 2, ... 29 to
+// the month's end Week 5.
 function socialWeekOf(iso) { return { m: iso.slice(0, 7), w: Math.min(Math.floor((+iso.slice(8, 10) - 1) / 7) + 1, 5) }; }
-function weekBounds(m, w) {
-  var from = (w - 1) * 7 + 1, to = w === 5 ? daysIn(m) : Math.min(w * 7, daysIn(m));
-  var pad = function (n) { return String(n).padStart(2, '0'); };
-  return { from: m + '-' + pad(from), to: m + '-' + pad(to) };
-}
-
-function renderSocialWeek() {
-  // the weeks that have something logged, in the month picked (or all)
-  var seen = {}, weeks = [];
-  S.smm.forEach(function (r) {
-    if (S.m !== 'ALL' && r.d.slice(0, 7) !== S.m) return;
-    var k = socialWeekOf(r.d), key = k.m + '|' + k.w;
-    if (!seen[key]) { seen[key] = 1; weeks.push(key); }
-  });
-  weeks.sort();
-  if (!weeks.length) {
-    $('smWk').innerHTML = ''; $('smWkPrev').disabled = $('smWkNext').disabled = true;
-    $('smWeekNote').textContent = '';
-    $('smWkKpis').innerHTML = '<div class="empty">Nothing logged ' + (S.m === 'ALL' ? 'yet' : 'in ' + monthLabel(S.m)) + '</div>';
-    return;
-  }
-  if (weeks.indexOf(S.smWk) < 0) S.smWk = weeks[weeks.length - 1];   // the latest week with data
-  $('smWk').innerHTML = weeks.slice().reverse().map(function (key) {
-    var p = key.split('|');
-    return '<option value="' + key + '">' + esc(weekName(p[0], +p[1]) + ' · ' + weekSpan(p[0], +p[1])) + '</option>';
-  }).join('');
-  $('smWk').value = S.smWk;
-  var at = weeks.indexOf(S.smWk);
-  $('smWkPrev').disabled = at <= 0;
-  $('smWkNext').disabled = at >= weeks.length - 1;
-
-  var p = S.smWk.split('|'), b = weekBounds(p[0], +p[1]);
-  var rows = S.smm.filter(function (r) { return r.d >= b.from && r.d <= b.to; });
-  var days = {};
-  rows.forEach(function (r) { days[r.d] = 1; });
-  var span = Math.round((Date.parse(b.to) - Date.parse(b.from)) / 864e5) + 1;
-  $('smWeekNote').textContent = Object.keys(days).length + ' of ' + span + ' days logged';
-
-  var kpis = SOCIAL_PLATFORMS.map(function (pl) {
-    var end = lastGood(rows.filter(function (r) { return r.p === pl; }));
-    var before = lastGood(S.smm.filter(function (r) { return r.p === pl && r.d < b.from; }));
-    var change = end && before ? end.f - before.f : null;
-    return kpi(pl + ' followers', end ? n0(end.f) : '—',
-      change == null ? 'no change measurable' : (change > 0 ? '+' : '') + change + ' vs the week before', PLATFORM_COLOR[pl]);
-  });
-  kpis.push(kpi('Reach', n0(sumField(rows, 'rc')), 'as logged · see notes', 'var(--green)'));
-  kpis.push(kpi('Engagements', n0(rows.reduce(function (a, r) { return a + engagement(r); }, 0)), 'likes + comments + reposts + saves', 'var(--amber)'));
-  kpis.push(kpi('Profile visits', n0(sumField(rows, 'pv')), 'all platforms', 'var(--slate)'));
-  $('smWkKpis').innerHTML = kpis.concat(viewKpis(rows)).join('');
-}
-function stepSocialWeek(by) {
-  var opts = [].map.call($('smWk').options, function (o) { return o.value; }).reverse();   // oldest first
-  var at = opts.indexOf(S.smWk) + by;
-  if (at >= 0 && at < opts.length) { S.smWk = opts[at]; renderSocialWeek(); }
-}
 
 function renderSocial() {
   var scope = smmScope(), sm = socialSummary();
-  var span = S.m === 'ALL' ? 'All months' : monthLabel(S.m);
+  fillSocialWeeks();
+  var wk = socialWeek();
+  var span = S.m === 'ALL' ? 'All months' : wk ? weekName(S.m, wk) + ' (' + weekSpan(S.m, wk) + ')' : monthLabel(S.m);
   var first = S.smm.length ? S.smm[0].d : '—', last = S.smm.length ? S.smm[S.smm.length - 1].d : '—';
   $('smSub').textContent = span + ' · ' + (namesOf('smm') || 'Social') + ' · Daily Log, ' + first + ' to ' + last;
 
@@ -1273,13 +1287,12 @@ function renderSocial() {
   kpis.push(kpi('Profile visits', n0(sumField(scope, 'pv')), 'all platforms', 'var(--slate)'));
   kpis = kpis.concat(viewKpis(scope));
   $('smKpis').innerHTML = kpis.join('');
-  renderSocialWeek();
 
   // Follower trend: one small chart per platform, because Facebook is ~1,300
   // and Instagram ~200 and a shared axis would flatten the smaller two.
   var html = '', suspects = [];
   SOCIAL_PLATFORMS.forEach(function (p) {
-    var mine = S.smm.filter(function (r) { return r.p === p && (S.m === 'ALL' || r.d.slice(0, 7) === S.m); });
+    var mine = S.smm.filter(function (r) { return r.p === p && inSocialScope(r.d); });
     var good = mine.filter(function (r) { return r.f != null && !r.bad; });
     mine.forEach(function (r) { if (r.bad) suspects.push(p + ' ' + r.d + ': ' + n0(r.f)); });
     if (!good.length) { html += '<div class="card"><h2>' + p + '</h2><div class="empty">No follower counts</div></div>'; return; }
@@ -1287,15 +1300,16 @@ function renderSocial() {
     var hi = Math.max.apply(null, good.map(function (r) { return r.f; }));
     var step = Math.max(2, Math.ceil((hi - lo) / 4 / 2) * 2);
     var floor = Math.max(0, Math.floor((lo - step / 2) / step) * step);
-    var labels = good.map(function (r, i) {
-      return (i === 0 || r.d.slice(0, 7) !== good[i - 1].d.slice(0, 7)) ? MONTH_LABEL[+r.d.slice(5, 7)] : '';
-    });
+    var labels = dayLabels(good.map(function (r) { return r.d; }));
     var tips = good.map(function (r) { return r.d; });
     html += '<div class="card"><h2>' + p + ' followers <span class="n">' + n0(good[0].f) + ' → ' + n0(good[good.length - 1].f) + '</span></h2>' +
       lineChart([{ name: p, color: PLATFORM_COLOR[p], values: good.map(function (r) { return r.f; }) }], labels,
         { min: floor, round: step, dots: good.length < 40, tips: tips, label: p + ' followers' }) + '</div>';
   });
   $('smTrend').innerHTML = html;
+  $('smViews').innerHTML = viewChart('Facebook views', ['Facebook'], PLATFORM_COLOR.Facebook) +
+    viewChart('Instagram views', ['Instagram'], PLATFORM_COLOR.Instagram) +
+    viewChart('Total views', ['Facebook', 'Instagram'], 'var(--green)');
   $('smSuspect').innerHTML = suspects.length
     ? 'Left off the charts because they sit far from the days either side, which looks like a typing error: <b>' + esc(suspects.join(' · ')) + '</b>.'
     : 'Every follower count sits within a normal range of its neighbours.';
@@ -1314,8 +1328,16 @@ function renderSocial() {
       var end = lastGood(rows), change = end && prevEnd[p] != null ? end.f - prevEnd[p] : null;
       if (end) prevEnd[p] = end.f;
       if (S.m !== 'ALL' && m !== S.m) return;
+      var wk = socialWeek(), label = monthLabel(m);
+      if (wk) {   // the week only, its change against the last count before it
+        rows = rows.filter(function (r) { return socialWeekOf(r.d).w === wk; });
+        if (!rows.length) return;
+        var from = rows[0].d, before = lastGood(S.smm.filter(function (r) { return r.p === p && r.d < from; }));
+        end = lastGood(rows); change = end && before ? end.f - before.f : null;
+        label = 'Week ' + wk + ' · ' + weekSpan(m, wk);
+      }
       any = true;
-      th += '<tr><td class="tight">' + monthLabel(m) + '</td><td class="tight"><b>' + p + '</b></td>' +
+      th += '<tr><td class="tight">' + label + '</td><td class="tight"><b>' + p + '</b></td>' +
         '<td class="num">' + (end ? n0(end.f) : '—') + '</td>' +
         '<td class="num ' + (change > 0 ? 'ok' : change < 0 ? 'bad' : '') + '">' + (change == null ? '—' : (change > 0 ? '+' : '') + change) + '</td>' +
         '<td class="num">' + sumOrDash(rows, 'rc') + '</td><td class="num">' + sumOrDash(rows, 'im') + '</td>' +
@@ -1324,7 +1346,7 @@ function renderSocial() {
         '<td class="num">' + rows.length + '</td></tr>';
     });
   });
-  $('smTable').innerHTML = any ? th + '</tbody>' : '<tbody><tr><td class="empty">No social data for this month</td></tr></tbody>';
+  $('smTable').innerHTML = any ? th + '</tbody>' : '<tbody><tr><td class="empty">No social data for this ' + (socialWeek() ? 'week' : 'month') + '</td></tr></tbody>';
   renderSocialLog(scope);
 
   // What can and cannot be trusted.
@@ -3288,6 +3310,7 @@ function show(page) {
   $('filters').style.display = (page === 'evals' || page === 'manage') ? 'none' : '';
   // The Weekly page has its own week picker in place of the month one.
   $('filters').querySelector('.mnav').style.visibility = page === 'weekly' ? 'hidden' : '';
+  $('selSW').hidden = page !== 'social';
   var tabs = document.querySelectorAll('#tabs button'), i;
   for (i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].dataset.p === page);
   var panels = document.querySelectorAll('.panel');
@@ -3318,7 +3341,8 @@ function boot() {
   setupAdmin();
 
   $('selC').onchange = function () { S.c = this.value; S.logLimit = 200; fillLogFilters(); render(); };
-  $('selM').onchange = function () { S.m = this.value; S.logLimit = 200; render(); };
+  $('selM').onchange = function () { S.m = this.value; S.sw = 'ALL'; S.logLimit = 200; render(); };
+  $('selSW').onchange = function () { S.sw = this.value; render(); };
   $('selW').onchange = function () { var v = this.value.split('#'); S.wk = { m: v[0], w: +v[1] }; renderWeekly(); };
   $('wPrev').onclick = function () { stepWeek(-1); };
   $('wNext').onclick = function () { stepWeek(1); };
@@ -3333,9 +3357,6 @@ function boot() {
   $('bkS').onchange = bulkHint;
   $('bkApply').onclick = applyBulk;
   $('lgView').onchange = function () { renderLeadTable(); };
-  $('smWk').onchange = function () { S.smWk = this.value; renderSocialWeek(); };
-  $('smWkPrev').onclick = function () { stepSocialWeek(-1); };
-  $('smWkNext').onclick = function () { stepSocialWeek(1); };
   $('lgSort').onchange = function () {
     var picked = recall('gr-lead-sort', {}) || {};
     picked[$('lgView').value || 'all'] = this.value;
