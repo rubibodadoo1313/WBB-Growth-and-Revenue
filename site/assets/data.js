@@ -215,9 +215,11 @@ async function dbSaveLead(id, fields) {
   return res.data[0].id;
 }
 
+// Through gr_set_lead_deleted, which sales may use too: they delete a lead
+// and undo their own delete, but cannot edit leads.
 async function dbSetLeadDeleted(id, deleted) {
-  var rows = await ok(await sb.from('gr_leads').update({ deleted_at: deleted ? new Date().toISOString() : null }).eq('id', id).select('id'));
-  if (!rows.length) throw new Error('The database did not accept that change.');
+  var done = await ok(await sb.rpc('gr_set_lead_deleted', { p_id: id, p_deleted: !!deleted }));
+  if (!done) throw new Error(deleted ? 'It may already be deleted.' : 'Only whoever deleted it, MGP or Admin can bring it back.');
 }
 
 // ---- assigning leads

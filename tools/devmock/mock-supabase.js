@@ -134,6 +134,19 @@
         if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return { data: null, error: { code: '42501', message: 'not allowed' } };
         return { data: q.rpcName === 'gr_lead_page' ? leadPage(d, q.rpcArgs) : [leadUsage(d, q.rpcArgs)], error: null };
       }
+      if (q.rpcName === 'gr_set_lead_deleted') {   // migration 0020
+        if (!(STAFF || ROLE === 'sales' || ROLE === 'leadgen')) return { data: null, error: { code: '42501', message: 'not allowed to delete leads' } };
+        var lead = (d.gr_leads || []).filter(function (l) { return l.id === q.rpcArgs.p_id; })[0];
+        if (!lead) return { data: false, error: null };
+        if (q.rpcArgs.p_deleted) {
+          if (lead.deleted_at) return { data: false, error: null };
+          lead.deleted_at = new Date().toISOString(); lead.deleted_by = ME;
+        } else {
+          if (!lead.deleted_at || (ROLE === 'sales' && lead.deleted_by !== ME)) return { data: false, error: null };
+          lead.deleted_at = null; lead.deleted_by = null;
+        }
+        return { data: true, error: null };
+      }
       if (q.rpcName && q.rpcName !== 'gr_lead_rows' && q.rpcName !== 'gr_lead_queue') return teamRpc(d, q.rpcName, q.rpcArgs);
       var rows = q.rpcName === 'gr_lead_rows' ? leadRows(d) : q.rpcName === 'gr_lead_queue' ? leadQueue(d, q.rpcArgs) : (d[q.table] || []), hit;
       if (q.op === 'insert') {

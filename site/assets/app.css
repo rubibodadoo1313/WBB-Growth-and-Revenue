@@ -359,6 +359,7 @@ table.kv td:first-child{color:var(--ink-2)}
 #lgTable td.lco{width:150px;max-width:150px;min-width:100px;white-space:normal;overflow-wrap:anywhere}
 #lgTable .trunc{max-width:clamp(180px, calc(100cqw - 770px), 420px)}
 #lgTable.edits .trunc{max-width:clamp(180px, calc(100cqw - 850px), 420px)}
+#lgTable.dels .trunc{max-width:clamp(180px, calc(100cqw - 810px), 420px)}
 #lgTable .trunc.cp{max-width:180px}
 #lgTable td.lact{white-space:nowrap}
 .btn.xbtn{padding:6px 7px;vertical-align:middle}

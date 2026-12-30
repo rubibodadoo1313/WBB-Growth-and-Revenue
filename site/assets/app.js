@@ -697,7 +697,7 @@ function drawLeadTable() {
   if (!lq.loaded) return;
   if (!S.leadSel) S.leadSel = {};
   var view = $('lgView').value;
-  var assign = canAssign(), edit = can('editLeads');
+  var assign = canAssign(), edit = can('editLeads'), dels = !edit && canDeleteLead();
   // The database's order, as the Sort box asks (see leadSort).
   var shown = lq.rows;
   S.shownLeads = shown;
@@ -719,10 +719,12 @@ function drawLeadTable() {
       '<td class="tight">' + (l.cp ? '<span class="trunc cp" title="' + esc(l.cp) + '">' + esc(l.cp) + '</span>' : '<span class="note">—</span>') + '</td>' +
       '<td class="tight pu">' + pitchedUnder(l) + '</td>' +
       '<td class="tight lact"><button class="btn sm xbtn" data-lv="' + i + '" title="View lead and notes" aria-label="View lead and notes">' + EYE + '</button>' +
-        (edit ? ' <button class="btn sm" data-le="' + i + '">Edit</button> <button class="btn sm danger xbtn" data-ld="' + i + '" title="Delete lead" aria-label="Delete lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '') +
+        (edit ? ' <button class="btn sm" data-le="' + i + '">Edit</button>' : '') +
+        (canDeleteLead() ? ' <button class="btn sm danger xbtn" data-ld="' + i + '" title="Delete lead" aria-label="Delete lead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '') +
         '</td></tr>';
   });
   $('lgTable').classList.toggle('edits', edit);
+  $('lgTable').classList.toggle('dels', dels);
   $('lgTable').innerHTML = shown.length ? html + '</tbody>'
     : '<tbody><tr><td class="empty">' + (lq.error ? 'Could not load the leads: ' + esc(lq.error)
       : view === 'open' ? 'Nothing open for your contractors here. Every lead has been assigned or passed on.' : 'No leads match') + '</td></tr></tbody>';
@@ -830,6 +832,9 @@ function drawNewToday() {
 // and a contractor missing from st is still open.
 
 function canAssign() { return S.role === 'sales' || can('seeAll'); }
+// Rey, MGP and the admin edit and delete leads; Apple and Luzee may delete
+// one (a bad company, a role that is gone) but not edit it.
+function canDeleteLead() { return can('editLeads') || S.role === 'sales'; }
 function leadOpenFor(l, list) { return list.filter(function (c) { return !l.st[c]; }); }
 // Whole calendar days between a date and today, on this computer's calendar.
 // Counting hours and rounding made a lead from this morning read "1 day ago"
@@ -1179,6 +1184,80 @@ function socialSummary() {
   };
 }
 
+// Views are the "Content views" Noe logs each day. Facebook and Instagram
+// only: LinkedIn's are rarely logged, so they are left out of the total.
+function viewKpis(rows) {
+  var on = function (p) { return rows.filter(function (r) { return r.p === p; }); };
+  var fb = on('Facebook'), ig = on('Instagram');
+  var logged = function (list) { return list.some(function (r) { return r.cv != null; }); };
+  var val = function (list) { return logged(list) ? n0(sumField(list, 'cv')) : '—'; };
+  return [
+    kpi('Facebook views', val(fb), logged(fb) ? 'content views, as logged' : 'not logged', PLATFORM_COLOR.Facebook),
+    kpi('Instagram views', val(ig), logged(ig) ? 'content views, as logged' : 'not logged', PLATFORM_COLOR.Instagram),
+    kpi('Total views', logged(fb) || logged(ig) ? n0(sumField(fb, 'cv') + sumField(ig, 'cv')) : '—', 'Facebook + Instagram', 'var(--green)')
+  ];
+}
+
+// ---- the weekly overview: the same blocks for one week. Weeks are the Weekly
+// page's: days 1-7 are Week 1, 8-14 Week 2, ... 29 to the month's end Week 5.
+
+function socialWeekOf(iso) { return { m: iso.slice(0, 7), w: Math.min(Math.floor((+iso.slice(8, 10) - 1) / 7) + 1, 5) }; }
+function weekBounds(m, w) {
+  var from = (w - 1) * 7 + 1, to = w === 5 ? daysIn(m) : Math.min(w * 7, daysIn(m));
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+  return { from: m + '-' + pad(from), to: m + '-' + pad(to) };
+}
+
+function renderSocialWeek() {
+  // the weeks that have something logged, in the month picked (or all)
+  var seen = {}, weeks = [];
+  S.smm.forEach(function (r) {
+    if (S.m !== 'ALL' && r.d.slice(0, 7) !== S.m) return;
+    var k = socialWeekOf(r.d), key = k.m + '|' + k.w;
+    if (!seen[key]) { seen[key] = 1; weeks.push(key); }
+  });
+  weeks.sort();
+  if (!weeks.length) {
+    $('smWk').innerHTML = ''; $('smWkPrev').disabled = $('smWkNext').disabled = true;
+    $('smWeekNote').textContent = '';
+    $('smWkKpis').innerHTML = '<div class="empty">Nothing logged ' + (S.m === 'ALL' ? 'yet' : 'in ' + monthLabel(S.m)) + '</div>';
+    return;
+  }
+  if (weeks.indexOf(S.smWk) < 0) S.smWk = weeks[weeks.length - 1];   // the latest week with data
+  $('smWk').innerHTML = weeks.slice().reverse().map(function (key) {
+    var p = key.split('|');
+    return '<option value="' + key + '">' + esc(weekName(p[0], +p[1]) + ' · ' + weekSpan(p[0], +p[1])) + '</option>';
+  }).join('');
+  $('smWk').value = S.smWk;
+  var at = weeks.indexOf(S.smWk);
+  $('smWkPrev').disabled = at <= 0;
+  $('smWkNext').disabled = at >= weeks.length - 1;
+
+  var p = S.smWk.split('|'), b = weekBounds(p[0], +p[1]);
+  var rows = S.smm.filter(function (r) { return r.d >= b.from && r.d <= b.to; });
+  var days = {};
+  rows.forEach(function (r) { days[r.d] = 1; });
+  var span = Math.round((Date.parse(b.to) - Date.parse(b.from)) / 864e5) + 1;
+  $('smWeekNote').textContent = Object.keys(days).length + ' of ' + span + ' days logged';
+
+  var kpis = SOCIAL_PLATFORMS.map(function (pl) {
+    var end = lastGood(rows.filter(function (r) { return r.p === pl; }));
+    var before = lastGood(S.smm.filter(function (r) { return r.p === pl && r.d < b.from; }));
+    var change = end && before ? end.f - before.f : null;
+    return kpi(pl + ' followers', end ? n0(end.f) : '—',
+      change == null ? 'no change measurable' : (change > 0 ? '+' : '') + change + ' vs the week before', PLATFORM_COLOR[pl]);
+  });
+  kpis.push(kpi('Reach', n0(sumField(rows, 'rc')), 'as logged · see notes', 'var(--green)'));
+  kpis.push(kpi('Engagements', n0(rows.reduce(function (a, r) { return a + engagement(r); }, 0)), 'likes + comments + reposts + saves', 'var(--amber)'));
+  kpis.push(kpi('Profile visits', n0(sumField(rows, 'pv')), 'all platforms', 'var(--slate)'));
+  $('smWkKpis').innerHTML = kpis.concat(viewKpis(rows)).join('');
+}
+function stepSocialWeek(by) {
+  var opts = [].map.call($('smWk').options, function (o) { return o.value; }).reverse();   // oldest first
+  var at = opts.indexOf(S.smWk) + by;
+  if (at >= 0 && at < opts.length) { S.smWk = opts[at]; renderSocialWeek(); }
+}
+
 function renderSocial() {
   var scope = smmScope(), sm = socialSummary();
   var span = S.m === 'ALL' ? 'All months' : monthLabel(S.m);
@@ -1190,9 +1269,11 @@ function renderSocial() {
       p.change == null ? 'no change measurable' : (p.change > 0 ? '+' : '') + p.change + ' in period', PLATFORM_COLOR[p.name]);
   });
   kpis.push(kpi('Reach', n0(sm.reach), 'as logged · see notes', 'var(--green)'));
-  kpis.push(kpi('Engagements', n0(scope.reduce(function (a, r) { return a + engagement(r); }, 0)), 'likes + comments + shares + saves', 'var(--amber)'));
+  kpis.push(kpi('Engagements', n0(scope.reduce(function (a, r) { return a + engagement(r); }, 0)), 'likes + comments + reposts + saves', 'var(--amber)'));
   kpis.push(kpi('Profile visits', n0(sumField(scope, 'pv')), 'all platforms', 'var(--slate)'));
+  kpis = kpis.concat(viewKpis(scope));
   $('smKpis').innerHTML = kpis.join('');
+  renderSocialWeek();
 
   // Follower trend: one small chart per platform, because Facebook is ~1,300
   // and Instagram ~200 and a shared axis would flatten the smaller two.
@@ -2780,7 +2861,7 @@ function renderDeleted() {
 // ---- log a social day
 
 var DAY_FIELDS = [['followers', 'Followers'], ['impressions', 'Impressions'], ['reach', 'Reach'], ['profile_visits', 'Profile visits'],
-  ['likes', 'Likes / reactions'], ['comments', 'Comments'], ['shares', 'Shares'], ['saves', 'Saves'], ['link_clicks', 'Link clicks'],
+  ['likes', 'Likes / reactions'], ['comments', 'Comments'], ['shares', 'Reposts'], ['saves', 'Saves'], ['link_clicks', 'Link clicks'],
   ['content_views', 'Content views']];
 
 var DAY_SHORT = { followers: 'f', impressions: 'im', reach: 'rc', profile_visits: 'pv', likes: 'lk', comments: 'cm',
@@ -2876,7 +2957,8 @@ async function saveLead() {
 
 async function deleteLead(lead) {
   var what = (lead.co || 'No company') + ' · ' + (lead.r || 'no role') + ' · sourced ' + lead.d;
-  if (!window.confirm('Delete this lead?\n\n' + what + '\n\nIt disappears from the lead figures and this list. Pitches already made from it stay. MGP or Admin can restore it from Manage.')) return;
+  if (!window.confirm('Delete this lead for everyone?\n\n' + what + '\n\nIt disappears from the lead list and figures for every contractor, not only yours. ' +
+    'Pitches already made from it stay in the Pitch Log. MGP or Admin can restore it from Manage.')) return;
   try { await dbSetLeadDeleted(lead.id, true); }
   catch (e) { toast('Could not delete it: ' + (e.message || e)); return; }
   var at = S.lq ? S.lq.rows.indexOf(lead) : 0;
@@ -3251,6 +3333,9 @@ function boot() {
   $('bkS').onchange = bulkHint;
   $('bkApply').onclick = applyBulk;
   $('lgView').onchange = function () { renderLeadTable(); };
+  $('smWk').onchange = function () { S.smWk = this.value; renderSocialWeek(); };
+  $('smWkPrev').onclick = function () { stepSocialWeek(-1); };
+  $('smWkNext').onclick = function () { stepSocialWeek(1); };
   $('lgSort').onchange = function () {
     var picked = recall('gr-lead-sort', {}) || {};
     picked[$('lgView').value || 'all'] = this.value;
